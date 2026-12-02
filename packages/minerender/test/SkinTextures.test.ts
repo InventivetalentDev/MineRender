@@ -234,6 +234,28 @@ test.serial("resolved profile skins prepare the hat once, retain shared ownershi
     }
 });
 
+test.serial("a skin resolver chooses where profile skins download from and can decline them", async t => {
+    const url = "https://textures.minecraft.net/texture/0123abcd";
+    const proxied = "https://app.test/heads/0123abcd.png";
+    const get = fixture(t, { [proxied]: image(64, 64) });
+    const { lookups } = profiles(t);
+    t.teardown(() => PlayerHeadTextures.setSkinResolver(undefined));
+    const requested: string[] = [];
+    PlayerHeadTextures.setSkinResolver(async src => { requested.push(src); return src.startsWith("https://textures.minecraft.net/texture/") ? `https://app.test/heads/${src.slice(src.lastIndexOf("/") + 1)}.png` : undefined; });
+    const value = Buffer.from(JSON.stringify({ textures: { SKIN: { url } } })).toString("base64");
+    const resolved = await PlayerHeadTextures.get({ properties: { textures: [value] } });
+    t.is(resolved.material, (await get(proxied)).material);
+
+    const uuid = "00000000-0000-0000-0000-00000000000a";
+    Skins.fromUuid = async id => { lookups.push(id); return `https://skins.test/${id}`; };
+    const declined = await PlayerHeadTextures.get({ id: [0, 0, 0, 10] });
+    t.deepEqual([declined.material, declined.texture.getFullPath()], [undefined, "entity/player/wide/ari"]);
+    t.deepEqual(requested, [url, `https://skins.test/${uuid}`]);
+
+    PlayerHeadTextures.setSkinResolver(() => { throw new Error("proxy unavailable"); });
+    t.is((await PlayerHeadTextures.get({ properties: { textures: [value] } })).material, undefined);
+});
+
 test.serial("dynamic player profiles retain their input UUID defaults and retry failed lookups and skin loads", async t => {
     const uuid = "00000000-0000-0000-0000-00000000000a";
     const url = `https://textures.minecraft.net/texture/${uuid}`;
