@@ -168,8 +168,8 @@
             <li class="feature">
                 <span class="feature-icon" data-icon="cape"></span>
                 <div>
-                    <h3>Capes in three layouts</h3>
-                    <p>Vanilla, OptiFine and LabyMod cape textures attach to any skin, and capes.dev lookups resolve a player's cape by name or UUID.</p>
+                    <h3>Capes and armor</h3>
+                    <p>Vanilla, OptiFine and LabyMod cape textures attach to any skin, and capes.dev lookups resolve a player's cape by name or UUID. Armor with dyes, trims and enchantment glint follows the player's pose or renders on its own.</p>
                     <a href="#skins">See capes</a>
                 </div>
             </li>
@@ -357,7 +357,7 @@ scene.addModel(model, options?)         // ModelObject | InstanceReference
 scene.addEntity(entityModel, options?)  // EntityObject | InstanceReference
 scene.addGui(layers, options?)          // GuiObject
 scene.stats                             // object and instance counts</code></pre>
-                <p>Scene objects extend <code>Object3D</code>. Beyond the usual three.js properties they offer <code>setPosition</code>, <code>setRotation</code>, <code>setScale</code>, <code>getGroupByName</code>, <code>getMeshByName</code>, <code>toggleGroupVisibility</code>, <code>removeFromScene</code> and <code>dispose</code>. Skins add <code>setSkinTexture</code>, <code>setSlim</code> and <code>setCapeTexture</code>; blocks add <code>setState</code>; entities add <code>getLayerGroup</code>.</p>
+                <p>Scene objects extend <code>Object3D</code>. Beyond the usual three.js properties they offer <code>setPosition</code>, <code>setRotation</code>, <code>setScale</code>, <code>getGroupByName</code>, <code>getMeshByName</code>, <code>toggleGroupVisibility</code>, <code>removeFromScene</code> and <code>dispose</code>. Skins add <code>setSkinTexture</code>, <code>setSlim</code>, <code>setCapeTexture</code> and <code>setArmor</code>; blocks add <code>setState</code>; entities add <code>getLayerGroup</code>.</p>
                 <p>Every add method accepts the same base options, plus type-specific ones.</p>
                 <pre><code data-lang="ts">{
     mergeMeshes: true,        // one geometry per model
@@ -378,6 +378,20 @@ scene.stats                             // object and instance counts</code></pr
     flip: undefined           // true forces vanilla's plain flip, false keeps raw model space
 }</code></pre>
                 <p>With <code>instanceMeshes</code> on, repeated models return an <code>InstanceReference</code> that only carries transforms. Its <code>dispose()</code> frees the slot for reuse. Pass <code>instanceMeshes: false</code> for a standalone object.</p>
+                <p>Armor takes equipment asset IDs from Minecraft 1.21.4 or later, such as <code>minecraft:diamond</code>, rather than item IDs. <code>Armor.getEntity</code> loads the same armor without a player.</p>
+                <pre><code data-lang="ts">await skin.setArmor({
+    head: {
+        asset: "minecraft:diamond",
+        trim: { pattern: "minecraft:sentry", material: "minecraft:gold" }
+    },
+    chest: { asset: "minecraft:leather", color: 0x3c44aa },
+    legs: "minecraft:iron",
+    feet: { asset: "minecraft:netherite", glint: true }
+});
+await skin.setArmor();   // removes it
+
+const armor = await Armor.getEntity({ chest: "minecraft:diamond" });
+if (armor) await scene.addEntity(armor);</code></pre>
                 <p>Blocks whose model has no geometry in the game (chests, beds, skulls, signs, banners, shulker boxes) are drawn through the entity models the dataset maps them to, rotated by their blockstate properties. <code>block.blockEntities</code> holds those objects.</p>
                 <p>Entity models draw <code>main</code> plus the passes the dataset lists for them. Passes with a condition are enabled through <code>when</code>; tint labels take colors through <code>tints</code>. An explicit <code>layers</code> list draws exactly those geometry layers instead.</p>
                 <pre><code data-lang="ts">const key = new BasicAssetKey("minecraft", "sheep");
@@ -494,7 +508,7 @@ const streamer = new WorldStreamer(world, source, { loadRadius: 2, unloadRadius:
 await streamer.updatePosition(renderer.orbitControls!.target);   // call again whenever the view moves
 await streamer.dispose();                                    // unloads its columns</code></pre>
                 <p>The library also loads Sponge <code>.schem</code> files through <code>SpongeSchematicParser</code> and Litematica <code>.litematic</code> files through <code>LitematicaParser</code>. Anvil loading reads numeric and paletted chunks with gzip, zlib or LZ4 compression; the optional <code>readExternalChunk</code> and <code>readEntityRegion</code> callbacks add external <code>.mcc</code> payloads and the separate entity region files.</p>
-                <p>Bulk placement resolves each block state once and yields to the page every few milliseconds, and section meshes are built in a worker when your bundle keeps the package's <code>section.worker</code> file next to the module. Saved biomes supply grass, foliage and water colors.</p>
+                <p>Bulk placement resolves each block state once and yields to the page every few milliseconds, and section meshes are built in a worker when your bundle keeps the package's <code>section.worker</code> file next to the module. For script-tag pages and bundlers that drop the file, host it yourself and call <code>registerBrowserEnv({ sectionWorker: url })</code> before creating a world; see <a href="https://beta-docs.minerender.org/platforms#bundle-size">the setup notes</a>. Saved biomes supply grass, foliage and water colors.</p>
                 <p>With section meshing, a world can also shade terrain from the light saved in Anvil chunks, darken corners with ambient occlusion and blend biome colors across borders. <code>renderEntities</code> draws supported saved mobs, and raycasts return the block or mob under the pointer. Light propagation and level of detail are not supported.</p>
                 <pre><code data-lang="ts">import { Raycaster } from "three";
 
@@ -589,7 +603,7 @@ try {
                     <li><strong>One renderer per visible area.</strong> Browsers limit WebGL contexts. This page keeps at most two alive and swaps the rest for snapshots.</li>
                     <li><strong>Dispose what scrolls away</strong> and recreate it on demand. Assets stay cached, so the second load is quick.</li>
                     <li><strong>Leave instancing on</strong> for repeated models, and set <code>maxInstanceCount</code> above the number of copies you expect.</li>
-                    <li><strong>Turn on <code>sectionMeshing</code></strong> for worlds and large structures. Each section becomes a few meshes instead of thousands of instances, built in a worker when the bundle ships <code>section.worker</code>.</li>
+                    <li><strong>Turn on <code>sectionMeshing</code></strong> for worlds and large structures. Each section becomes a few meshes instead of thousands of instances, built in a worker when the bundle ships <code>section.worker</code> or <code>registerBrowserEnv</code> names its URL.</li>
                     <li><strong>Disable the composer</strong> when you do not need post-processing, and keep <code>pixelRatio</code> at 1 unless you need sharper output.</li>
                     <li><strong>Lower <code>fpsLimit</code></strong> on busy pages. The dirty flag already skips idle frames.</li>
                 </ul>
