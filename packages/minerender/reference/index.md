@@ -9,7 +9,7 @@ Start with the main API for the content you want to render. Related options and 
 | Feature | Main APIs |
 | --- | --- |
 | [Rendering and scenes](/api/rendering) | [Renderer](/api/index/classes/Renderer), [RendererOptions](/api/index/interfaces/RendererOptions), [MineRenderScene](/api/index/classes/MineRenderScene), [FlyControls](/api/index/classes/FlyControls) |
-| [Player skins and capes](/api/skins) | [Skins](/api/index/classes/Skins), [SkinObject](/api/index/classes/SkinObject), [SkinObjectOptions](/api/index/interfaces/SkinObjectOptions) |
+| [Player skins, capes, and armor](/api/skins) | [Skins](/api/index/classes/Skins), [SkinObject](/api/index/classes/SkinObject), [SkinObjectOptions](/api/index/interfaces/SkinObjectOptions), [Armor](/api/index/classes/Armor), [PlayerHeadTextures](/api/index/classes/PlayerHeadTextures) |
 | [Blocks and item models](/api/models) | [Models](/api/index/classes/Models), [ItemModelContext](/api/index/interfaces/ItemModelContext), [BlockStates](/api/index/classes/BlockStates), [ModelObject](/api/index/classes/ModelObject), [BlockObject](/api/index/classes/BlockObject), [ItemDefaults](/api/index/classes/ItemDefaults), [ItemTints](/api/index/classes/ItemTints) |
 | [Entities and animation](/api/entities) | [Entities](/api/index/classes/Entities), [EntityObject](/api/index/classes/EntityObject), [EntityAnimation](/api/index/interfaces/EntityAnimation) |
 | [Worlds and file formats](/api/worlds) | [MineRenderWorld](/api/index/classes/MineRenderWorld), [WorldStreamer](/api/index/classes/WorldStreamer), [AnvilWorldSource](/api/index/classes/AnvilWorldSource), [StructureParser](/api/index/classes/StructureParser), [SchematicParser](/api/index/classes/SchematicParser), [SpongeSchematicParser](/api/index/classes/SpongeSchematicParser), [LitematicaParser](/api/index/classes/LitematicaParser), [AnvilParser](/api/index/classes/AnvilParser) |
@@ -21,7 +21,7 @@ Start with the main API for the content you want to render. Related options and 
 
 ## Shared behavior
 
-[Core concepts](./concepts.md) explains coordinate units, asynchronous initialization, versioned registry data, redraws, animation, item state, world rendering and streaming, logging, and cleanup. Read it when a change does not appear on screen or when several objects share rendering resources.
+[Core concepts](./concepts.md) explains coordinate units, asynchronous initialization, versioned registry data, redraws, player armor, animation, item state, world rendering and streaming, logging, and cleanup. Read it when a change does not appear on screen or when several objects share rendering resources.
 
 [Browser and Node.js](./platforms.md) explains package imports, native PNG rendering with `NodeRenderer`, and the capabilities each environment provides.
 

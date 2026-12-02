@@ -12,9 +12,9 @@ const sections = [
         description: "Create and control a scene, manage object transforms, animate frames, and export the result."
     },
     {
-        id: "skins", title: "Skins & capes", match: /^skin\//,
-        primary: ["SkinObject", "SkinObjectOptions", "Skins", "SkinPart", "CapeLayout"],
-        description: "Load player skins and capes, select classic or slim arms, and address individual body parts."
+        id: "skins", title: "Skins, capes & armor", match: /^(skin|armor)\//,
+        primary: ["SkinObject", "SkinObjectOptions", "Skins", "SkinPart", "CapeLayout", "Armor", "ArmorSet"],
+        description: "Load player skins, capes, and armor, select classic or slim arms, and address individual body parts."
     },
     {
         id: "entities", title: "Entities & animation", match: /^(entity\/|assets\/Entities\.ts)/,
