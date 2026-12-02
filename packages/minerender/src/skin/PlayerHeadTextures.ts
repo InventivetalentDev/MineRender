@@ -29,7 +29,7 @@ export class PlayerHeadTextures {
     /**
      * Routes player-head skin downloads through `resolver`, for example to a proxy keyed by the texture hash when the page
      * cannot load images from Mojang's hosts. Pass `undefined` to restore direct downloads.
-     * Call `Caching.clear()` afterwards to reload heads that were already loaded.
+     * Applies to heads loaded afterwards; to change a displayed head, remove it and add it again.
      */
     public static setSkinResolver(resolver?: PlayerHeadSkinResolver): void {
         this.resolver = resolver;
