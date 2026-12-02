@@ -96,6 +96,8 @@ Done (item rendering):
 - Player-head items from supplied profiles: skin lookup, texture properties, resource-pack texture overrides, and default skins.
 - Copper-golem statue variants and poses from supplied block-state components.
 - Nested composite items with each child's textures, display pose, lighting, and tints.
+- Item definitions selected by a supplied `item_model` component.
+- Pre-1.13 numeric item IDs and damage values, including potions and spawn eggs, through `resolveLegacyItem`.
 - Item properties from supplied data components, stack counts, display contexts, and overrides.
   Shared playground controls include bundle, bow, crossbow, and indexed custom-model-data presets.
 - Static and default item tint sources.

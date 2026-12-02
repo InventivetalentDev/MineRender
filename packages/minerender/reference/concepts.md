@@ -24,7 +24,7 @@ For GUI camera fitting, use [GuiObject](/api/index/classes/GuiObject)'s `bounds`
 
 The `addModel`, `addBlock`, `addSkin`, `addEntity`, and `addGui` methods on [MineRenderScene](/api/index/classes/MineRenderScene) return promises. Await them before changing the returned object's parts or capturing an image. These methods wait for object initialization, including the required asset work.
 
-Texture changes can also be asynchronous. Await `SkinObject.setSkinTexture` before relying on skin dimensions or model detection, and await `setCapeTexture` before capturing the cape.
+Texture changes can also be asynchronous. Await `SkinObject.setSkinTexture` before relying on skin dimensions or model detection, and await `setCapeTexture` and `setArmor` before capturing the cape or armor.
 
 World edits such as `setBlockAt`, `placeMultiBlock`, and `clear` also return promises. Await them before reading the resulting rendered state. Bulk placement resolves each distinct block state once, yields to the event loop every few milliseconds, and refreshes neighbor culling once at the end; pass a `BatchedExecutor` to keep per-position batches instead. A failed bulk placement can leave successfully placed blocks in the world; it is not a transaction that rolls back earlier placements.
 
@@ -82,6 +82,45 @@ Call `renderer.toVideo({ duration: 5, fps: 30 })` to record five seconds of the 
 Recording runs in real time. Keep the tab visible; browser scheduling and `render.fpsLimit` can reduce the frame rate or affect duration. The video keeps the canvas's initial drawing-buffer dimensions, scales later resizes to fit, and fills transparent pixels with black. It does not trim frames or rewind animations.
 
 Only one video can record per renderer. A stopped renderer starts for the recording and stops again afterward. Pass an `AbortSignal` as `signal` to cancel. Calling `stop()` or disposing the renderer also cancels the recording and rejects its promise. Calling `start()` while the renderer is running leaves the recording active.
+
+## Player skins and armor
+
+`skin.setArmor(armor)` dresses a player in equipment assets, with one optional piece each for `head`, `chest`, `legs`, and `feet`. A piece is an equipment asset ID, or an object that adds a dye `color`, a `trim`, or the enchantment `glint`:
+
+```ts
+const skin = await renderer.scene.addSkin(skinUrl);
+await skin.setArmor({
+    head: { asset: "minecraft:diamond", trim: { pattern: "minecraft:sentry", material: "minecraft:gold" } },
+    chest: { asset: "minecraft:leather", color: 0x3c44aa },
+    legs: "minecraft:iron",
+    feet: { asset: "minecraft:netherite", glint: true }
+});
+```
+
+Use equipment asset IDs, such as `minecraft:diamond`, not item IDs such as `minecraft:diamond_helmet`. Armor needs assets from Minecraft 1.21.4 or later; a missing asset rejects and keeps the previous armor. Each piece follows the pose and visibility of the named group it covers. Call `setArmor()` without an argument to remove all armor.
+
+To show armor without a player, pass the same set to [Armor](/api/index/classes/Armor)`.getEntity`. It returns `undefined` when no piece draws anything:
+
+```ts
+const armor = await Armor.getEntity({ chest: "minecraft:diamond" });
+if (armor) await renderer.scene.addEntity(armor);
+```
+
+Two options reproduce vanilla's name-based effects: `ears` draws deadmau5's ears from the skin texture at pixel 24,0, and `upsideDown` flips the player as for Dinnerbone and Grumm. Both default to `false`, and MineRender does not enable them from a player name. Pass them to `addSkin`, or call `setEars` and `setUpsideDown` later. The ears are the `leftEar` and `rightEar` meshes in the `head` group; a skin without ear artwork, such as Steve's, gets black ears.
+
+Skin objects in scene documents accept the same `armor` set, and `ears` and `upsideDown` under `options`:
+
+```json
+{ "id": "player", "type": "skin", "skin": "Notch", "armor": { "head": "minecraft:diamond" }, "options": { "upsideDown": true } }
+```
+
+Player-head items download the skin named by their `minecraft:profile` component. If your page cannot load images from those hosts, for example because of its Content Security Policy, route the downloads through your own server:
+
+```ts
+PlayerHeadTextures.setSkinResolver(url => `/skin-proxy?url=${encodeURIComponent(url)}`);
+```
+
+The resolver receives the URL MineRender would load and returns the URL to load instead, or `undefined` to draw the profile's default skin. It applies to heads loaded afterwards. It does not route `addSkin` textures or the UUID lookup for a profile that has only a name.
 
 ## Entity animation blending
 
