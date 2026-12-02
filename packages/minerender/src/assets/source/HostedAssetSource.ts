@@ -137,6 +137,10 @@ export class HostedAssetSource extends AssetSource {
 
 
     protected async load<T extends MinecraftAsset>(key: AssetKey, parser: ResponseParser<T>): Promise<Maybe<T>> {
+        const namespaces = this.options.namespaces;
+        if (namespaces && (key.rootType === "assets" || key.rootType === "data") && !namespaces.includes(key.namespace)) {
+            return undefined;
+        }
         const url = `${ this.assetBasePath(key) }${ key.type !== undefined ? key.type + '/' : '' }${ key.path }${ key.extension }`;
         log.debug("Loading", url);
         const request: RequestConfig = { url };
@@ -171,6 +175,7 @@ export class HostedAssetSource extends AssetSource {
     /**
      * Creates a hosted source for {@link AssetLoader.addSource}.
      * Set `options.retryDefaults` to `false` to restrict lookups to the requested namespace and root.
+     * Set `options.namespaces` to the namespaces the host serves, so that other resource and data pack lookups miss without a request.
      */
     public constructor(root: string, options?: Partial<HostedAssetSourceOptions>) {
         super();
@@ -202,6 +207,8 @@ export class HostedAssetSource extends AssetSource {
 
 interface HostedAssetSourceOptions {
     retryDefaults: boolean;
+    /** Namespaces served under the `assets` and `data` roots. Lookups in other namespaces miss without a request. Defaults to all. */
+    namespaces?: readonly string[];
 }
 
 /** Encoded asset bytes loaded without JSON or image decoding. */

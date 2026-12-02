@@ -17,6 +17,9 @@ import { Caching } from "../cache/Caching";
 
 const log = logger("AssetLoader");
 
+// Namespaces in the vanilla client's assets and data directories.
+const VANILLA_NAMESPACES = [DEFAULT_NAMESPACE, "realms"];
+
 
 /** Loads assets from a shared, ordered registry of hosted sources and resource packs. */
 export class AssetLoader {
@@ -27,11 +30,19 @@ export class AssetLoader {
     private static sources: AssetSourceReference[] | undefined;
 
     private static get _SOURCES(): AssetSourceReference[] {
-        return this.sources ??= [{ key: "mcassets", source: new HostedAssetSource(this.ROOT, { retryDefaults: false }) }];
+        return this.sources ??= [{ key: "mcassets", source: this.vanillaSource() }];
     }
 
     private static set _SOURCES(sources: AssetSourceReference[]) {
         this.sources = sources;
+    }
+
+    /**
+     * The default vanilla asset host. It only serves the vanilla namespaces, so misses in a resource
+     * pack's own namespace, such as optional texture metadata, don't request files it cannot have.
+     */
+    private static vanillaSource(): HostedAssetSource {
+        return new HostedAssetSource(this.ROOT, { retryDefaults: false, namespaces: VANILLA_NAMESPACES });
     }
 
     /** Used when a registered source cannot identify its content, so nothing persists past this session. */
@@ -44,7 +55,7 @@ export class AssetLoader {
     /** Selects an mcasset.cloud version, updates the vanilla source, and clears in-memory caches. */
     public static setVersion(version: string): void {
         this.ROOT = `https://assets.mcasset.cloud/${version}`;
-        const source = new HostedAssetSource(this.ROOT, { retryDefaults: false });
+        const source = this.vanillaSource();
         const index = this._SOURCES.findIndex(s => s.key === "mcassets");
         if (index !== -1) {
             this._SOURCES[index] = { key: "mcassets", source };
