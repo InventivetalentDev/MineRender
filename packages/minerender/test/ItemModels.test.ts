@@ -982,6 +982,26 @@ test.serial("empty composites remain empty and a missing child rejects the compl
     t.deepEqual(recovered.parts!.map(part => part.textures?.layer0), ["item/first", "item/recovered"]);
 });
 
+test.serial("empty definitions draw nothing alone or as composite, select, and condition branches", async t => {
+    const empty = { type: "minecraft:empty" };
+    const source = new FixtureSource({
+        "items/hidden": { model: empty },
+        "items/layered": { model: { type: "composite", models: [reference("item/first"), { type: "empty" }] } },
+        "items/selected": { model: { type: "select", property: "display_context", cases: [{ when: "gui", model: empty }], fallback: reference("item/first") } },
+        "items/flagged": { model: { type: "condition", property: "custom_model_data", on_true: reference("item/first"), on_false: empty } },
+        "models/item/first": { textures: { layer0: "item/first" } }
+    });
+    AssetLoader.addSource("test-items", source);
+    const hidden = (await Models.getMerged(itemKey("hidden")))! as ItemModel;
+    t.deepEqual([hidden.itemId, hidden.parts], ["minecraft:hidden", []]);
+    const layered = (await Models.getMerged(itemKey("layered")))! as ItemModel;
+    t.deepEqual(layered.parts!.map(part => part.parts ?? part.textures?.layer0), ["item/first", []]);
+    t.deepEqual(((await Models.getMerged(itemKey("selected")))! as ItemModel).parts, []);
+    t.is(((await Models.getMerged(itemKey("selected"), { displayContext: DisplayPosition.GROUND }))! as ItemModel).textures?.layer0, "item/first");
+    t.deepEqual(((await Models.getMerged(itemKey("flagged")))! as ItemModel).parts, []);
+    t.is(((await Models.getMerged(itemKey("flagged"), { components: { custom_model_data: { flags: [true] } } }))! as ItemModel).textures?.layer0, "item/first");
+});
+
 test.serial("decorated-pot components survive composite snapshots and persistent caches without leaking into referenced items", async t => {
     const pot = { type: "special", base: "item/pot", model: { type: "decorated_pot" } };
     const source = new FixtureSource({

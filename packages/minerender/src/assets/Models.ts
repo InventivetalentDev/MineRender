@@ -259,6 +259,8 @@ export class Models {
             case "composite":
                 if (Array.isArray(node.models)) return { parts: node.models.map(child => this.selectItemModel(child, key, context)) };
                 break;
+            case "empty":
+                return { parts: [] };
             case "bundle/selected_item": {
                 const item = context.itemReferences["minecraft:bundle/selected_item"];
                 return item ? { item } : { parts: [] };
