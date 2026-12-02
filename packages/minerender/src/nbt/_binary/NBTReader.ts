@@ -20,7 +20,7 @@ export class NBTReader {
     public readRoot(): NBT {
         const type = this.readType();
         if (type !== "compound") throw new MineRenderError(`NBT root must be a compound, not ${type}`);
-        return { type, name: this.readString(), value: this.readCompound() };
+        return { type, name: this.readString(true), value: this.readCompound() };
     }
 
     private readType(): NBTTagType | "end" {
@@ -74,7 +74,7 @@ export class NBTReader {
     private readCompound(): NBTPayloads["compound"] {
         const value: NBTPayloads["compound"] = {};
         for (let type = this.readType(); type !== "end"; type = this.readType()) {
-            value[this.readString()] = { type, value: this.readPayload(type) } as NBTTag;
+            value[this.readString(true)] = { type, value: this.readPayload(type) } as NBTTag;
         }
         return value;
     }
@@ -122,12 +122,14 @@ export class NBTReader {
     /**
      * Java Edition writes "modified UTF-8": NUL as two bytes and each surrogate half as three. Bedrock Edition
      * writes standard UTF-8. Decoding surrogates separately joins them into the same string, so this reads both.
+     * A zero byte in a tag name means that the data has another format, whose lengths were misread.
      */
-    private readString(): string {
+    private readString(isName = false): string {
         const length = this.varint ? Number(this.readVarint(32)) : this.view.getUint16(this.take(2), this.littleEndian);
         let position = this.take(length), text = "";
         while (position < this.offset) {
             const lead = this.bytes[position++];
+            if (lead === 0 && isName) throw new MineRenderError(`Zero byte in NBT tag name at byte ${position - 1}`);
             if (lead < 0x80) {
                 text += String.fromCharCode(lead);
                 continue;

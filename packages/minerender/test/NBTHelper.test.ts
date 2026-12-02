@@ -38,11 +38,24 @@ for (const format of ["big", "little", "littleVarint"] as const) {
     });
 }
 
+test("NBT format detection rejects a wrong format that reads binary data as a tag name", async t => {
+    // With these lengths, "big" reads the first document and "little" reads the second as a 256-character name and nothing else.
+    for (const [format, length] of [["little", 247], ["littleVarint", 248]] as const) {
+        const value = { a: { type: "byte", value: 5 }, b: { type: "byteArray", value: Array(length).fill(0) } };
+        const raw = writeUncompressed({ type: "compound", name: "", value } as unknown as NBT, format);
+        const result = await NBTHelper.fromBuffer(raw);
+        t.is(result.format, format);
+        t.is(result.metadata!.size, raw.length);
+        t.deepEqual(result.value as unknown, value);
+    }
+});
+
 test("NBT strings accept Java's modified UTF-8 and standard UTF-8", async t => {
     const decode = async (...text: number[]) => (await NBTHelper.fromBuffer(root(8, 0, 1, 97, 0, text.length, ...text), "big")).value.a!.value;
     t.is(await decode(0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80), "😀");
     t.is(await decode(0xf0, 0x9f, 0x98, 0x80), "😀");
     t.is(await decode(97, 0xc0, 0x80, 98), "a\0b");
+    t.deepEqual(Object.keys((await NBTHelper.fromBuffer(root(1, 0, 3, 97, 0xc0, 0x80, 5), "big")).value), ["a\0"]);
     // Malformed bytes do not consume the characters after them.
     t.is(await decode(0xa7, 97, 0xe9, 98), "�a�b");
     t.is(await decode(97, 0xe6, 0xbc), "a�");
@@ -64,12 +77,13 @@ test("NBT reading rejects malformed data", async t => {
         ["negative array length", root(7, 0, 1, 97, 255, 255, 255, 255), /Invalid NBT length -1/],
         ["array length beyond the data", root(12, 0, 1, 97, 127, 255, 255, 255), /Invalid NBT length 2147483647/],
         ["list without an element type", root(9, 0, 1, 97, 0, 0, 0, 0, 1), /without an element type/],
+        ["zero byte in a tag name", root(1, 0, 1, 0, 5), /Zero byte in NBT tag name at byte 6/],
         ["root that is not a compound", bytes(1, 0, 0, 5), /root must be a compound, not byte/]
     ];
     for (const [label, data, message] of malformed) {
         await t.throwsAsync(NBTHelper.fromBuffer(data, "big"), { message }, label);
     }
     await t.throwsAsync(NBTHelper.fromBuffer(bytes([...root(1, 0, 1, 97, 5)], 99)), { message: /Unexpected data after NBT root/ });
-    await t.throwsAsync(NBTHelper.fromBuffer(gzipSync(root()).subarray(0, 12)));
+    await t.throwsAsync(NBTHelper.fromBuffer(gzipSync(root()).subarray(0, 12)), { message: /Invalid gzip data/ });
     await t.throwsAsync(NBTHelper.fromBuffer(root(), "java" as never), { message: /Unrecognized NBT format: java/ });
 });

@@ -20,8 +20,13 @@ export class NBTHelper {
         }
         const compression = buffer[0] === 0x1f && buffer[1] === 0x8b ? "gzip" : "none";
         if (compression === "gzip") {
-            const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
-            buffer = new Uint8Array(await new Response(stream).arrayBuffer());
+            // Browsers reject Blob parts backed by shared or resizable memory, so copy the input.
+            const stream = new Blob([new Uint8Array(buffer)]).stream().pipeThrough(new DecompressionStream("gzip"));
+            try {
+                buffer = new Uint8Array(await new Response(stream).arrayBuffer());
+            } catch {
+                throw new MineRenderError("Invalid gzip data: damaged, incomplete, or followed by other bytes");
+            }
         }
         let firstError: unknown;
         for (const candidate of format ? [format] : FORMATS) {
