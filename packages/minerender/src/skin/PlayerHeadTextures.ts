@@ -13,8 +13,27 @@ interface Profile {
     texture?: string;
 }
 
+/**
+ * Chooses where a player-head skin downloads from. Receives the URL MineRender would load: the Mojang texture URL
+ * from a profile's `textures` property, or a skin-service URL for a profile with only a name or UUID.
+ * Returns the URL to load instead, such as a same-origin proxy, `blob:`, or `data:` URL, or `undefined` to draw
+ * the profile's default skin without a request.
+ */
+export type PlayerHeadSkinResolver = (url: string) => string | undefined | Promise<string | undefined>;
+
 /** Resolves Minecraft profile components to resource textures or shared, prepared player skins. */
 export class PlayerHeadTextures {
+
+    private static resolver: PlayerHeadSkinResolver | undefined;
+
+    /**
+     * Routes player-head skin downloads through `resolver`, for example to a proxy keyed by the texture hash when the page
+     * cannot load images from Mojang's hosts. Pass `undefined` to restore direct downloads.
+     * Applies to heads loaded afterwards; to change a displayed head, remove it and add it again.
+     */
+    public static setSkinResolver(resolver?: PlayerHeadSkinResolver): void {
+        this.resolver = resolver;
+    }
 
     /** Resource textures retain their pixels; downloaded skins use the skin pipeline's legacy and opacity rules. */
     public static async get(value: unknown, root?: string): Promise<{ texture: AssetKey; material?: MeshBasicMaterial }> {
@@ -38,10 +57,10 @@ export class PlayerHeadTextures {
             "textures", "entity", "assets", ".png", root);
         if (src) {
             try {
-                const skin = await SkinTextures.get(src);
-                return { texture, material: skin.material };
+                const resolved = this.resolver ? await this.resolver(src) : src;
+                if (resolved !== undefined) return { texture, material: (await SkinTextures.get(resolved)).material };
             } catch {
-                // A missing or invalid downloaded skin uses the profile's default, without caching the failure.
+                // A failed resolver or a missing or invalid downloaded skin uses the profile's default, without caching the failure.
             }
         }
         return { texture: await this.resource(texture) };
