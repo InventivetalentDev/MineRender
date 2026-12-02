@@ -19,5 +19,5 @@ test.serial("numeric items resolve by ID and damage", async t => {
     const healing = { "minecraft:potion_contents": { potion: "minecraft:strong_healing" } };
     t.deepEqual(await resolveLegacyItem(373, 8229), { id: "minecraft:potion", components: healing });
     t.deepEqual(await resolveLegacyItem(373, 16421), { id: "minecraft:splash_potion", components: healing });
-    for (const [id, damage] of [[9999, 0], [-1, 0], [383, 0]]) t.is(await resolveLegacyItem(id, damage), undefined);
+    for (const [id, damage] of [[9999, 0], [-1, 0], [383, 0], [373, NaN], [276, 1.5], [1.5, 0]]) t.is(await resolveLegacyItem(id, damage), undefined);
 });

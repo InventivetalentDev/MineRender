@@ -51,12 +51,12 @@ Pass an explicit asset root as the second argument to `MineRenderData.get(datase
 
 The former synchronous data lookups now return promises: `ItemDefaults.get`, `ItemTints.getPotionList`, `getBlockFluidState`, `getFluidKind`, and `resolveLegacyBlock`. For repeated synchronous calculations, load `fluids` or `legacyBlocks` once with `MineRenderData.get` and pass the table to `resolveBlockFluidState` or `resolveLegacyBlockState`. Rendering and parser entry points await their data automatically. `BannerPatterns.getColors(root?)` provides versioned texture dyes; `DYE_COLORS` and `BannerPatterns.getColor` retain the fixed 1.21.11 palette for compatibility and are deprecated.
 
-`resolveLegacyItem(id, damage, root?)` converts a numeric item ID and damage value from before Minecraft 1.13 to an item of the selected version. Blocks, spawn eggs, and potions are included. It returns `undefined` for IDs without an item, and rejects when the version's published data has no `legacyItems` dataset:
+`resolveLegacyItem(id, damage, root?)` converts a numeric item ID and damage value from before Minecraft 1.13 to an item of the selected version. Blocks, spawn eggs, and potions are included. It returns `undefined` for IDs without an item and for values that are not integers, and rejects when the version's published data has no `legacyItems` dataset:
 
 ```ts
 const item = await resolveLegacyItem(373, 8229);
 // { id: "minecraft:potion", components: { "minecraft:potion_contents": { potion: "minecraft:strong_healing" } } }
-const model = item && await Models.getMerged(AssetKey.parse("items", item.id), { components: item.components });
+const model = item && await Models.getMerged(AssetKey.parse("models", item.id.replace(":", ":item/")), { components: item.components });
 ```
 
 For many items, load `legacyItems` once with `MineRenderData.get` and pass it to `resolveLegacyItemStack(id, damage, data)`.
