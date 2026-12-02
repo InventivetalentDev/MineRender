@@ -21,7 +21,11 @@ export interface ItemModelContext {
     displayContext?: DisplayPosition | "none";
     /** Explicit property overrides. Nodes with the same ID share one override, regardless of their parameters. */
     properties?: Record<string, boolean | string | number>;
-    /** Supplied component JSON by ID, overriding built-in defaults. Component selectors compare structural JSON values. */
+    /**
+     * Supplied component JSON by ID, overriding built-in defaults. Component selectors compare structural JSON values.
+     * `minecraft:item_model` selects the item definition by ID, as in vanilla: `ns:path` loads `assets/ns/items/path.json`,
+     * with no fallback to the item's legacy model. Minecraft 1.21.2 and 1.21.3 load `assets/ns/models/item/path.json` instead.
+     */
     components?: Record<string, unknown>;
     /** Stack count, as a nonnegative integer. Defaults to 1; items without listed defaults stack to 64. */
     count?: number;
@@ -68,12 +72,18 @@ export class Models {
 
     private static async getPreparedItemModel(key: AssetKey, preview: Required<ItemModelContext>, dataKey: string): Promise<Maybe<Model>> {
         const itemId = `${key.namespace}:${key.path}`;
-        const itemKey = new AssetKey(key.namespace, key.path, "items", undefined, key.rootType, ".json", key.root);
-        const cacheKey = itemKey.serialize() + this.contextKey(preview) + dataKey;
+        const modelId = preview.components["minecraft:item_model"] as string | undefined;
+        const [namespace, path] = modelId ? this.contextIdentifier(modelId).split(":") : [key.namespace, key.path];
+        // Minecraft 1.21.2 and 1.21.3 have the component but no item definitions.
+        const itemKey = modelId && /\/1\.21\.[23]\/*$/.test(key.root ?? AssetLoader.ROOT)
+            ? new AssetKey(namespace, path, "models", "item", key.rootType, ".json", key.root)
+            : new AssetKey(namespace, path, "items", undefined, key.rootType, ".json", key.root);
+        // Items that share an `item_model` keep their own identity.
+        const cacheKey = itemKey.serialize() + (modelId ? `|item:${itemId}` : "") + this.contextKey(preview) + dataKey;
         const model = await this.PERSISTENT_CACHE.getOrLoad(`${this.ITEM_CACHE_VERSION}:${AssetLoader.persistentKey(cacheKey)}`, async () => {
-            const result = await AssetLoader.getFirst<Model & { model?: ItemModelNode }>([itemKey, key], AssetParser.JSON);
+            const result = await AssetLoader.getFirst<Model & { model?: ItemModelNode }>(modelId ? [itemKey] : [itemKey, key], AssetParser.JSON);
             if (!result) return undefined;
-            if (result.key.assetType !== "items") return { ...result.asset, key, itemId, components: preview.components } as ItemModel;
+            if (result.key.assetType !== "items") return { ...result.asset, key: result.key, itemId, components: preview.components } as ItemModel;
 
             const load = async (selected: SelectedItemModel): Promise<ItemModel> => {
                 if ("parts" in selected) {
@@ -146,6 +156,10 @@ export class Models {
             const component = this.contextIdentifier(id);
             if (Object.prototype.hasOwnProperty.call(components, component)) throw new Error(`Duplicate item-preview component: ${component}`);
             components[component] = this.snapshotJson(value);
+        }
+        const modelId = components["minecraft:item_model"];
+        if (modelId !== undefined && (!isResourceLocation(modelId) || modelId.split(/[:/]/).some(part => !part || part === "." || part === ".."))) {
+            throw new Error(`Invalid item-preview item_model: ${modelId}`);
         }
         const itemReferences: Record<string, AssetKey> = {};
         for (const [id, value] of Object.entries(context.itemReferences ?? {})) {

@@ -656,6 +656,10 @@ test.serial("invalid item-preview inputs reject before requesting assets", async
         { itemReferences: { "bundle/selected_item": AssetKey.parse("models", "minecraft:block/stone") } },
         { itemReferences: { "bundle/selected_item": "minecraft:item/apple" } },
         { itemReferences: { "bundle/selected_item": itemKey("Invalid ID") } },
+        { components: { item_model: 7 } },
+        { components: { item_model: "Pack:Item/Invalid" } },
+        { components: { item_model: "pack:tools//blade" } },
+        { components: { item_model: "pack:../blade" } },
         { displayContext: "invalid" }
     ];
     for (const context of contexts) await t.throwsAsync(Models.getMerged(itemKey("preview"), context as ItemModelContext));
@@ -663,6 +667,68 @@ test.serial("invalid item-preview inputs reject before requesting assets", async
     cyclic.self = cyclic;
     await t.throwsAsync(Models.getMerged(itemKey("preview"), { components: { custom_data: cyclic } }), { message: /circular/ });
     t.is(source.calls.length, 0);
+});
+
+test.serial("item_model components load the named definition without legacy fallback and keep the item's identity", async t => {
+    const source = new FixtureSource({
+        "items/item/tools/blade": { model: { type: "select", property: "display_context",
+            cases: [{ when: "gui", model: { type: "composite", models: [reference("pack:item/blade"), reference("pack:item/blade_overlay")] } }],
+            fallback: reference("pack:item/blade") } },
+        "items/stone": { model: reference("item/stone") },
+        "models/item/blade": { textures: { layer0: "pack:item/blade" } },
+        "models/item/blade_overlay": { textures: { layer0: "pack:item/blade_overlay" } },
+        "models/item/stone": { textures: { layer0: "item/stone" } },
+        "models/item/paper": { textures: { layer0: "item/paper" } }
+    });
+    AssetLoader.addSource("test-items", source);
+    const definition = (call: AssetKey) => call.assetType === "items" ? `${call.namespace}:${call.path}` : undefined;
+
+    const model = (await Models.getMerged(itemKey("paper"), { components: { item_model: "pack:item/tools/blade" } }))! as ItemModel;
+    t.is(model.itemId, "minecraft:paper");
+    t.is(model.parts![0].components?.["minecraft:max_stack_size"], 64);
+    t.deepEqual(model.parts!.map(part => part.textures?.layer0), ["pack:item/blade", "pack:item/blade_overlay"]);
+    t.deepEqual(source.calls.map(definition).filter(Boolean), ["pack:item/tools/blade"]);
+    t.false(source.calls.some(call => call.path === "paper"));
+
+    t.is(((await Models.getMerged(itemKey("paper"), { components: { "minecraft:item_model": "stone" } }))! as ItemModel).textures?.layer0, "item/stone");
+    t.is(source.calls.map(definition).filter(Boolean).at(-1), "minecraft:stone");
+    source.calls.length = 0;
+    t.is(await Models.getMerged(itemKey("paper"), { components: { item_model: "pack:item/missing" } }), undefined);
+    t.deepEqual(source.calls.map(call => `${call.assetType}/${call.namespace}:${call.getFullPath()}`), ["items/pack:item/missing"]);
+    t.is(((await Models.getMerged(itemKey("paper")))! as ItemModel).textures?.layer0, "item/paper");
+});
+
+test.serial("items that share an item_model keep their own identity and supplied ID", async t => {
+    AssetLoader.addSource("test-items", new FixtureSource({
+        "items/shared": { model: { type: "select", property: "component", component: "item_model",
+            cases: [{ when: "shared", model: reference("item/short") }], fallback: reference("item/full") } },
+        "models/item/short": { textures: { layer0: "item/short" } },
+        "models/item/full": { textures: { layer0: "item/full" } }
+    }));
+    for (const [item, id, texture] of [["paper", "shared", "item/short"], ["compass", "shared", "item/short"], ["compass", "minecraft:shared", "item/full"]]) {
+        const model = (await Models.getMerged(itemKey(item), { components: { item_model: id } }))! as ItemModel;
+        t.is(model.itemId, `minecraft:${item}`);
+        t.is(model.textures?.layer0, texture);
+        t.is(model.components?.["minecraft:item_model"], id);
+        Caching.clear();
+    }
+});
+
+test.serial("item_model selects an item model file in Minecraft 1.21.2 and 1.21.3", async t => {
+    const source = new FixtureSource({
+        "items/blade": { model: reference("item/defined") },
+        "models/item/defined": { textures: { layer0: "item/defined" } },
+        "models/item/blade": { textures: { layer0: "item/blade" } }
+    });
+    AssetLoader.addSource("test-items", source);
+    for (const [version, texture] of [["1.21.2", "item/blade"], ["1.21.3", "item/blade"], ["1.21.4", "item/defined"], ["1.21.11", "item/defined"]]) {
+        const key = itemKey("paper");
+        key.root = `https://assets.example/${version}`;
+        const model = (await Models.getMerged(key, { components: { item_model: "pack:blade" } }))! as ItemModel;
+        t.is(model.textures?.layer0, texture, version);
+        t.is(model.itemId, "minecraft:paper");
+        t.is(model.key?.namespace, texture === "item/blade" ? "pack" : "minecraft");
+    }
 });
 
 test.serial("custom model data evaluates each node index and snapshots nested component cache inputs", async t => {
