@@ -1,7 +1,7 @@
-import type { Compound } from "prismarine-nbt";
 import { AssetKey } from "../../assets/AssetKey";
 import type { DyeColor } from "../../assets/BannerPatterns";
 import type { MultiBlockEntity } from "../../model/multiblock/MultiBlockStructure";
+import type { NBTCompound } from "../../nbt/NBT";
 
 const WOOL_COLORS: DyeColor[] = [
     "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
@@ -15,12 +15,12 @@ interface SavedEntityAppearance {
     woolDye?: DyeColor;
 }
 
-function integer(nbt: Compound, name: string, type: "byte" | "int"): number {
+function integer(nbt: NBTCompound, name: string, type: "byte" | "int"): number {
     const tag = nbt.value[name];
     return tag?.type === type && Number.isInteger(tag.value) ? tag.value as number : 0;
 }
 
-const appearance: Record<string, (nbt: Compound) => SavedEntityAppearance | undefined> = {
+const appearance: Record<string, (nbt: NBTCompound) => SavedEntityAppearance | undefined> = {
     sheep: nbt => {
         const savedColor = integer(nbt, "Color", "byte");
         const color = savedColor >= 0 && savedColor < WOOL_COLORS.length ? savedColor : 0;
@@ -48,7 +48,7 @@ const appearance: Record<string, (nbt: Compound) => SavedEntityAppearance | unde
 export function resolveSavedEntity(entity: MultiBlockEntity): ({ key: AssetKey; yaw: number } & SavedEntityAppearance) | undefined {
     if (!entity || !Array.isArray(entity.position) || entity.position.length !== 3
         || ![0, 1, 2].every(index => Number.isFinite(entity.position[index]))) return undefined;
-    const nbt = entity.nbt as Compound | undefined;
+    const nbt = entity.nbt as NBTCompound | undefined;
     if (nbt?.type !== "compound" || !nbt.value || typeof nbt.value !== "object" || Array.isArray(nbt.value)) return undefined;
     const id = nbt.value.id;
     if (id?.type !== "string" || typeof id.value !== "string") return undefined;

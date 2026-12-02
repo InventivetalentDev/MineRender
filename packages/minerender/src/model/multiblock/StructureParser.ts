@@ -1,7 +1,7 @@
 import { MultiBlockBlock, MultiBlockStructure } from "./MultiBlockStructure";
 import { TripleArray } from "../Model";
-import type { NBT } from "prismarine-nbt";
 import { MineRenderError } from "../../error/MineRenderError";
+import type { NBT } from "../../nbt/NBT";
 import { BlockStateProperties } from "../block/BlockStateProperties";
 
 /** Converts Java structure NBT into blocks and preserved entity data for world placement. */
