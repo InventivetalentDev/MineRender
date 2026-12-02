@@ -6,6 +6,7 @@ export * from './GuiLight';
 export * from './ItemDefaults';
 export * from './ItemGlint';
 export * from './ItemTints';
+export * from './LegacyItems';
 export * from './Model';
 export * from './ModelCulling';
 export * from './ModelElement';
