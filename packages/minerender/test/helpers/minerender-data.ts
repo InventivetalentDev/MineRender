@@ -192,6 +192,16 @@ export const mineRenderDataFixtures: MineRenderDatasets = {
         "white": {"fireworkColor": 15790320, "id": 0, "textColor": 16777215, "textureDiffuseColor": 16383998},
         "yellow": {"fireworkColor": 14602026, "id": 4, "textColor": 16776960, "textureDiffuseColor": 16701501},
     },
+    legacyItems: {
+        format: "data-fixer-legacy-items",
+        items: {
+            "1": "minecraft:stone", "1:1": "minecraft:granite", "35": "minecraft:white_wool", "35:14": "minecraft:red_wool",
+            "263": "minecraft:coal", "263:1": "minecraft:charcoal", "276": "minecraft:diamond_sword", "280": "minecraft:stick",
+            "355": "minecraft:red_bed", "397": "minecraft:skeleton_skull", "397:3": "minecraft:player_head"
+        },
+        variants: [1, 35, 263, 355, 397], durable: [276], fallbacks: { "355": "minecraft:white_bed" },
+        potions: { "0": "minecraft:water", "37": "minecraft:strong_healing" }, spawnEggs: { "50": "minecraft:creeper_spawn_egg" }
+    },
     legacyBlocks: {
         blocks: {
             "0:0": "minecraft:air",
@@ -231,7 +241,7 @@ export const mineRenderDataFixtures: MineRenderDatasets = {
 
 export function mineRenderDataManifest(version = "1.21.11"): MineRenderDataManifest {
     const files = { itemDefaults: "item-defaults", potionColors: "potion-colors", blockStates: "block-states",
-        blockTints: "block-tints", blockCulling: "block-culling", fluids: "fluids", dyes: "dyes", legacyBlocks: "legacy-blocks", renames: "renames" };
+        blockTints: "block-tints", blockCulling: "block-culling", fluids: "fluids", dyes: "dyes", legacyBlocks: "legacy-blocks", legacyItems: "legacy-items", renames: "renames" };
     return {
         schemaVersion: 1, minecraftVersion: version, dataVersion: 4671,
         datasets: Object.fromEntries(Object.entries(files).map(([dataset, file]) => [dataset,

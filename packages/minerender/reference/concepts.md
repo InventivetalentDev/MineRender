@@ -51,6 +51,16 @@ Pass an explicit asset root as the second argument to `MineRenderData.get(datase
 
 The former synchronous data lookups now return promises: `ItemDefaults.get`, `ItemTints.getPotionList`, `getBlockFluidState`, `getFluidKind`, and `resolveLegacyBlock`. For repeated synchronous calculations, load `fluids` or `legacyBlocks` once with `MineRenderData.get` and pass the table to `resolveBlockFluidState` or `resolveLegacyBlockState`. Rendering and parser entry points await their data automatically. `BannerPatterns.getColors(root?)` provides versioned texture dyes; `DYE_COLORS` and `BannerPatterns.getColor` retain the fixed 1.21.11 palette for compatibility and are deprecated.
 
+`resolveLegacyItem(id, damage, root?)` converts a numeric item ID and damage value from before Minecraft 1.13 to an item of the selected version. Blocks, spawn eggs, and potions are included. It returns `undefined` for IDs without an item and for values that are not integers, and rejects when the version's published data has no `legacyItems` dataset:
+
+```ts
+const item = await resolveLegacyItem(373, 8229);
+// { id: "minecraft:potion", components: { "minecraft:potion_contents": { potion: "minecraft:strong_healing" } } }
+const model = item && await Models.getMerged(AssetKey.parse("models", item.id.replace(":", ":item/")), { components: item.components });
+```
+
+For many items, load `legacyItems` once with `MineRenderData.get` and pass it to `resolveLegacyItemStack(id, damage, data)`.
+
 Entity and block-entity geometry from `entity-models/` uses the same version selection when the exact dataset version is missing. This also applies to entity lists, animations, and the block-entity index. An unpublished snapshot keeps its own version and draws block entities with their block models. Textures keep the requested asset version.
 
 ## Redrawing after changes
@@ -113,7 +123,7 @@ await scene.addGui([{ item: "minecraft:item/shield", context: { components: {
 } } }]);
 ```
 
-The selected version's stack-size, durability, and glint defaults from [ItemDefaults](/api/index/classes/ItemDefaults) apply unless overridden by supplied components. Supply any other components a selector reads. GUI item layers and scene-document item definitions take the same `context`; documents name item references by item ID. Explicit `tints` still override automatic colors. See the [AGENTS.md item notes](https://github.com/InventivetalentDev/MineRender/blob/main/AGENTS.md#gotchas) for the supported components and renderers.
+The selected version's stack-size, durability, and glint defaults from [ItemDefaults](/api/index/classes/ItemDefaults) apply unless overridden by supplied components. Supply any other components a selector reads. GUI item layers and scene-document item definitions take the same `context`; documents name item references by item ID. The `minecraft:item_model` component selects the item definition by ID, as in vanilla: `example:item/tools/blade` loads `assets/example/items/item/tools/blade.json`, with no fallback to the item's legacy model, while the item key still supplies the defaults. Minecraft 1.21.2 and 1.21.3 have no item definitions, so there the ID loads `assets/example/models/item/item/tools/blade.json`. Explicit `tints` still override automatic colors. See the [AGENTS.md item notes](https://github.com/InventivetalentDev/MineRender/blob/main/AGENTS.md#gotchas) for the supported components and renderers.
 
 ## GUI text
 

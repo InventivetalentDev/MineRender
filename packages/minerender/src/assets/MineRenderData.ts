@@ -26,6 +26,19 @@ export interface MineRenderDatasets {
     fluids: Record<string, { kind: "water" | "lava"; renderModel: boolean; levelProperty?: string }>;
     dyes: Record<string, { id: number; textureDiffuseColor: number; fireworkColor: number; textColor: number }>;
     legacyBlocks: { blocks: Record<string, string> };
+    legacyItems: {
+        format: "data-fixer-legacy-items";
+        /** Item IDs by numeric ID, or by `id:damage` for variants. */
+        items: Record<string, string>;
+        /** Numeric IDs whose damage value selects a variant. */
+        variants: number[];
+        /** Numeric IDs whose damage value is durability. */
+        durable: number[];
+        /** Items for unlisted damage values of a variant ID, where they differ from damage 0. */
+        fallbacks: Record<string, string>;
+        potions: Record<string, string>;
+        spawnEggs: Record<string, string>;
+    };
     renames: { format: "data-fixer-renames"; baseDataVersion: number }
         & Record<RenameKind, Record<string, { registered: boolean; ranges: { before: number; to: string }[] }>>;
 }
@@ -147,6 +160,10 @@ export class MineRenderData {
                 object(entry) && typeof entry.registered === "boolean" && Array.isArray(entry.ranges) && entry.ranges.length > 0
                 && entry.ranges.every(range => object(range) && Number.isInteger(range.before) && typeof range.to === "string")));
         if (dataset === "legacyBlocks") return object(data.blocks) && Object.values(data.blocks).every(value => typeof value === "string");
+        if (dataset === "legacyItems") return data.format === "data-fixer-legacy-items"
+            && [data.items, data.fallbacks, data.potions, data.spawnEggs].every(table =>
+                object(table) && Object.values(table).every(value => typeof value === "string"))
+            && [data.variants, data.durable].every(ids => Array.isArray(ids) && ids.every(Number.isInteger));
         if (dataset === "blockCulling") return Array.isArray(data.profiles)
             && data.profiles.every(profile => object(profile) && typeof profile.type === "string")
             && object(data.blocks) && Object.values(data.blocks).every(index => Number.isInteger(index) && index >= 0 && index < data.profiles.length)

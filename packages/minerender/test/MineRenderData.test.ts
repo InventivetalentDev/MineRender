@@ -9,7 +9,7 @@ import { Caching } from "../src/cache/Caching";
 import { Requests, RequestError } from "../src/request/Requests";
 import { shutdown } from "../src/shutdown";
 import type { MinecraftAsset } from "../src/MinecraftAsset";
-import { mineRenderDataManifest } from "./helpers/minerender-data";
+import { mineRenderDataFixtures, mineRenderDataManifest } from "./helpers/minerender-data";
 
 class DataSource extends AssetSource {
     constructor(private readonly id: string, private readonly load: (key: AssetKey) => unknown | Promise<unknown>) { super(); }
@@ -139,6 +139,18 @@ test.serial("active versions, explicit roots, and added sources have separate ca
     t.deepEqual(await MineRenderData.get("itemDefaults", custom), { "minecraft:test": { version: custom } });
     AssetLoader.addSource("override", new DataSource("pack", key => key.path === "item-defaults" ? { "minecraft:test": { override: true } } : undefined));
     t.deepEqual(await MineRenderData.get("itemDefaults", custom), { "minecraft:test": { override: true } });
+});
+
+test.serial("legacy item datasets reject missing or malformed tables", async t => {
+    let response: unknown;
+    AssetLoader.addSource("data", new DataSource("legacy-items", key => key.path === "manifest" ? mineRenderDataManifest() : response));
+    const load = () => MineRenderData.get("legacyItems", "https://assets.example/1.21.11");
+    const valid = mineRenderDataFixtures.legacyItems;
+    for (response of [{ ...valid, format: "other" }, { ...valid, variants: undefined }, { ...valid, potions: { "0": 1 } }]) {
+        await t.throwsAsync(load(), { message: /Invalid MineRender legacyItems data/ });
+    }
+    response = valid;
+    t.deepEqual(await load(), valid);
 });
 
 test.serial("block tint datasets accept optional biome sources and reject unknown kinds", async t => {
