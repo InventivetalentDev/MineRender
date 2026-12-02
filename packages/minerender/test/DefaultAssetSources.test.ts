@@ -34,7 +34,7 @@ test.serial("changing the version updates hosted requests and serialized asset k
     t.is(key.serialize(), "https://assets.mcasset.cloud/1.20.4/assets/models/block/minecraft/stone");
 });
 
-test.serial("the default vanilla source skips pack namespaces while datasets and added hosts still load", async t => {
+test.serial("the vanilla host skips pack namespaces while datasets, explicit roots, and added hosts still load", async t => {
     const originalRoot = AssetLoader.ROOT;
     const originalSources = [...AssetLoader["_SOURCES"]];
     const originalRequest = Requests.mcAssetRequest;
@@ -53,6 +53,7 @@ test.serial("the default vanilla source skips pack namespaces while datasets and
     const root = AssetLoader.ROOT;
     t.truthy(await AssetLoader.get(new AssetKey("minecraft", "stone", "models", "block"), AssetParser.MODEL));
     t.truthy(await AssetLoader.get(new AssetKey("realms", "news", "textures", "gui", "assets", ".png"), AssetParser.JSON));
+    t.truthy(await AssetLoader.get(new AssetKey("icons", "icon_16x16", undefined, undefined, "assets", ".png"), AssetParser.JSON));
     for (const key of [
         new AssetKey("example", "blade", "models", "item"),
         new AssetKey("example", "blade", "textures", "item", "assets", ".png.mcmeta"),
@@ -69,9 +70,14 @@ test.serial("the default vanilla source skips pack namespaces while datasets and
     t.deepEqual(urls, [
         `${root}/assets/minecraft/models/block/stone.json`,
         `${root}/assets/realms/textures/gui/news.png`,
+        `${root}/assets/icons/icon_16x16.png`,
         `${root}/minerender-data/manifest.json`,
         `${root}/entity-models/example/blade.json`
     ]);
+
+    urls.length = 0;
+    t.truthy(await AssetLoader.get(new AssetKey("example", "blade", "models", "item", "assets", ".json", "https://mirror.invalid"), AssetParser.JSON));
+    t.deepEqual(urls, ["https://mirror.invalid/assets/example/models/item/blade.json"]);
 
     urls.length = 0;
     AssetLoader.addSource("mirror", new HostedAssetSource("https://mirror.invalid", { retryDefaults: false }));

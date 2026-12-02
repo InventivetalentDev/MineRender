@@ -18,6 +18,10 @@ import { merge } from "../../util/_internal/merge";
 
 const BINARY_TIMEOUT = 60_000;
 
+const VANILLA_HOST = "https://assets.mcasset.cloud/";
+// Every namespace in the vanilla client's assets and data directories.
+const VANILLA_NAMESPACES = [DEFAULT_NAMESPACE, "realms", "icons"];
+
 const log = logger("HostedAssetSource");
 
 const DEFAULT_OPTIONS: HostedAssetSourceOptions = {
@@ -137,8 +141,9 @@ export class HostedAssetSource extends AssetSource {
 
 
     protected async load<T extends MinecraftAsset>(key: AssetKey, parser: ResponseParser<T>): Promise<Maybe<T>> {
-        const namespaces = this.options.namespaces;
-        if (namespaces && (key.rootType === "assets" || key.rootType === "data") && !namespaces.includes(key.namespace)) {
+        // The vanilla host has no files in a resource pack's own namespace, so those lookups miss without a request.
+        if ((key.rootType === "assets" || key.rootType === "data") && !VANILLA_NAMESPACES.includes(key.namespace)
+            && this.assetBasePath(key).startsWith(VANILLA_HOST)) {
             return undefined;
         }
         const url = `${ this.assetBasePath(key) }${ key.type !== undefined ? key.type + '/' : '' }${ key.path }${ key.extension }`;
@@ -175,7 +180,6 @@ export class HostedAssetSource extends AssetSource {
     /**
      * Creates a hosted source for {@link AssetLoader.addSource}.
      * Set `options.retryDefaults` to `false` to restrict lookups to the requested namespace and root.
-     * Set `options.namespaces` to the namespaces the host serves, so that other resource and data pack lookups miss without a request.
      */
     public constructor(root: string, options?: Partial<HostedAssetSourceOptions>) {
         super();
@@ -207,8 +211,6 @@ export class HostedAssetSource extends AssetSource {
 
 interface HostedAssetSourceOptions {
     retryDefaults: boolean;
-    /** Namespaces served under the `assets` and `data` roots. Lookups in other namespaces miss without a request. Defaults to all. */
-    namespaces?: readonly string[];
 }
 
 /** Encoded asset bytes loaded without JSON or image decoding. */
