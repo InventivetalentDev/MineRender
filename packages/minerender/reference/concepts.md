@@ -113,7 +113,7 @@ await scene.addGui([{ item: "minecraft:item/shield", context: { components: {
 } } }]);
 ```
 
-The selected version's stack-size, durability, and glint defaults from [ItemDefaults](/api/index/classes/ItemDefaults) apply unless overridden by supplied components. Supply any other components a selector reads. GUI item layers and scene-document item definitions take the same `context`; documents name item references by item ID. Explicit `tints` still override automatic colors. See the [AGENTS.md item notes](https://github.com/InventivetalentDev/MineRender/blob/main/AGENTS.md#gotchas) for the supported components and renderers.
+The selected version's stack-size, durability, and glint defaults from [ItemDefaults](/api/index/classes/ItemDefaults) apply unless overridden by supplied components. Supply any other components a selector reads. GUI item layers and scene-document item definitions take the same `context`; documents name item references by item ID. The `minecraft:item_model` component selects the item definition by ID, as in vanilla: `example:item/tools/blade` loads `assets/example/items/item/tools/blade.json`, with no fallback to the item's legacy model, while the item key still supplies the defaults. Explicit `tints` still override automatic colors. See the [AGENTS.md item notes](https://github.com/InventivetalentDev/MineRender/blob/main/AGENTS.md#gotchas) for the supported components and renderers.
 
 ## GUI text
 

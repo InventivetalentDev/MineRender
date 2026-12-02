@@ -21,7 +21,11 @@ export interface ItemModelContext {
     displayContext?: DisplayPosition | "none";
     /** Explicit property overrides. Nodes with the same ID share one override, regardless of their parameters. */
     properties?: Record<string, boolean | string | number>;
-    /** Supplied component JSON by ID, overriding built-in defaults. Component selectors compare structural JSON values. */
+    /**
+     * Supplied component JSON by ID, overriding built-in defaults. Component selectors compare structural JSON values.
+     * `minecraft:item_model` selects the item definition by ID, as in vanilla: `ns:path` loads `assets/ns/items/path.json`,
+     * with no fallback to the item's legacy model.
+     */
     components?: Record<string, unknown>;
     /** Stack count, as a nonnegative integer. Defaults to 1; items without listed defaults stack to 64. */
     count?: number;
@@ -68,10 +72,12 @@ export class Models {
 
     private static async getPreparedItemModel(key: AssetKey, preview: Required<ItemModelContext>, dataKey: string): Promise<Maybe<Model>> {
         const itemId = `${key.namespace}:${key.path}`;
-        const itemKey = new AssetKey(key.namespace, key.path, "items", undefined, key.rootType, ".json", key.root);
+        const modelId = preview.components["minecraft:item_model"] as string | undefined;
+        const [namespace, path] = modelId ? modelId.split(":") : [key.namespace, key.path];
+        const itemKey = new AssetKey(namespace, path, "items", undefined, key.rootType, ".json", key.root);
         const cacheKey = itemKey.serialize() + this.contextKey(preview) + dataKey;
         const model = await this.PERSISTENT_CACHE.getOrLoad(`${this.ITEM_CACHE_VERSION}:${AssetLoader.persistentKey(cacheKey)}`, async () => {
-            const result = await AssetLoader.getFirst<Model & { model?: ItemModelNode }>([itemKey, key], AssetParser.JSON);
+            const result = await AssetLoader.getFirst<Model & { model?: ItemModelNode }>(modelId ? [itemKey] : [itemKey, key], AssetParser.JSON);
             if (!result) return undefined;
             if (result.key.assetType !== "items") return { ...result.asset, key, itemId, components: preview.components } as ItemModel;
 
@@ -146,6 +152,11 @@ export class Models {
             const component = this.contextIdentifier(id);
             if (Object.prototype.hasOwnProperty.call(components, component)) throw new Error(`Duplicate item-preview component: ${component}`);
             components[component] = this.snapshotJson(value);
+        }
+        const modelId = components["minecraft:item_model"];
+        if (modelId !== undefined) {
+            if (typeof modelId !== "string") throw new Error("Item-preview item_model must be an identifier string");
+            components["minecraft:item_model"] = this.contextIdentifier(modelId);
         }
         const itemReferences: Record<string, AssetKey> = {};
         for (const [id, value] of Object.entries(context.itemReferences ?? {})) {
