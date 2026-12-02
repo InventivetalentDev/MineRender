@@ -1,5 +1,5 @@
-import type { Compound, NBT } from "prismarine-nbt";
 import { MineRenderError } from "../../error/MineRenderError";
+import type { NBT, NBTCompound, NBTTag } from "../../nbt/NBT";
 import { TripleArray } from "../Model";
 import { BlockStateProperties } from "../block/BlockStateProperties";
 import { MultiBlockBlock, MultiBlockStructure } from "./MultiBlockStructure";
@@ -49,7 +49,7 @@ export class SpongeSchematicParser {
             if (data?.type !== "byteArray" || !Array.isArray(data.value) || data.value.length < volume) {
                 throw new MineRenderError(`Sponge schematic block data must contain ${volume} varints`);
             }
-            const blockEntities = new Map<number, Compound>();
+            const blockEntities = new Map<number, NBTCompound>();
             for (const entity of compoundList(container, "BlockEntities")) {
                 const pos = intPosition(entity.Pos, "BlockEntities Pos");
                 if (pos.some((value, axis) => value < 0 || value >= size[axis])) {
@@ -106,7 +106,7 @@ export class SpongeSchematicParser {
 
 }
 
-type Tag = Compound["value"][string];
+type Tag = NBTTag | undefined;
 
 function integer(tag: Tag, name: string): number {
     if (tag?.type !== "int" || !Number.isInteger(tag.value) || tag.value < -2147483648 || tag.value > 2147483647) {
@@ -115,7 +115,7 @@ function integer(tag: Tag, name: string): number {
     return tag.value;
 }
 
-function compound(tag: Tag, name: string): Compound["value"] {
+function compound(tag: Tag, name: string): NBTCompound["value"] {
     if (tag?.type !== "compound" || !tag.value || typeof tag.value !== "object" || Array.isArray(tag.value)) {
         throw new MineRenderError(`Sponge schematic ${name} must be a compound`);
     }
@@ -130,12 +130,12 @@ function intPosition(tag: Tag, name: string): TripleArray {
     return [...tag.value] as TripleArray;
 }
 
-function compoundList(tags: Compound["value"], name: string): Compound["value"][] {
+function compoundList(tags: NBTCompound["value"], name: string): NBTCompound["value"][] {
     const tag = tags[name];
     if (tag === undefined) return [];
     if (tag.type === "list" && Array.isArray(tag.value.value)) {
         if (tag.value.value.length === 0) return [];
-        if (tag.value.type === "compound") return tag.value.value as Compound["value"][];
+        if (tag.value.type === "compound") return tag.value.value as NBTCompound["value"][];
     }
     throw new MineRenderError(`Sponge schematic ${name} must be a compound list`);
 }
@@ -154,7 +154,7 @@ function blockState(state: string): { type: string; properties: BlockStateProper
     return { type: match[1].includes(":") ? match[1] : `minecraft:${match[1]}`, properties };
 }
 
-function entityData(entity: Compound["value"], version: number): Compound["value"] {
+function entityData(entity: NBTCompound["value"], version: number): NBTCompound["value"] {
     const id = entity.Id;
     if (id?.type !== "string" || !id.value) throw new MineRenderError("Sponge schematic entity Id must be a nonempty string");
     const { Id, Pos, ...extra } = entity;

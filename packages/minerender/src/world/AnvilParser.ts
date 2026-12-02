@@ -1,16 +1,16 @@
-import type { Compound, Tags, TagType } from "prismarine-nbt";
 import { MineRenderError } from "../error/MineRenderError";
 import { Block } from "../model/block/Block";
 import { MultiBlockEntity } from "../model/multiblock/MultiBlockStructure";
 import { resolveLegacyBlockState } from "../model/multiblock/LegacyBlocks";
 import { MineRenderData } from "../assets/MineRenderData";
+import type { NBTCompound, NBTTag } from "../nbt/NBT";
 import { NBTHelper } from "../nbt/NBTHelper";
 import { ChunkData } from "./ChunkData";
 import type { SectionLightData } from "./WorldLight";
 import { decodeAnvilLz4 } from "./_compression/Lz4";
 
-type CompoundValue = Compound["value"];
-type NBTTag = Tags[TagType] | undefined;
+type CompoundValue = NBTCompound["value"];
+type Tag = NBTTag | undefined;
 type RegionInput = Uint8Array | ArrayBuffer;
 
 const BLOCK_STATE_LAYOUT = { count: 4096, minBits: 4, name: "block-state" };
@@ -330,7 +330,7 @@ export class AnvilParser {
         return data;
     }
 
-    private static entities(tag: NBTTag): MultiBlockEntity[] {
+    private static entities(tag: Tag): MultiBlockEntity[] {
         return this.compounds(tag, "entities").map(value => {
             const position = value.Pos;
             if (position?.type !== "list" || position.value.type !== "double"
@@ -354,7 +354,7 @@ export class AnvilParser {
         return light.block || light.sky || valid ? light : undefined;
     }
 
-    private static biomes(tag: NBTTag): string[] | undefined {
+    private static biomes(tag: Tag): string[] | undefined {
         if (!tag) return undefined;
         if (tag.type !== "compound") throw new MineRenderError("Anvil biomes must be a compound");
         const { palette, data } = tag.value;
@@ -373,7 +373,7 @@ export class AnvilParser {
         });
     }
 
-    private static compounds(tag: NBTTag, name: string): CompoundValue[] {
+    private static compounds(tag: Tag, name: string): CompoundValue[] {
         if (!tag) return [];
         if (tag.type !== "list" || (tag.value.type !== "compound" && tag.value.value.length !== 0)) {
             throw new MineRenderError(`Anvil ${name} must be a compound list`);
@@ -381,7 +381,7 @@ export class AnvilParser {
         return tag.value.value as CompoundValue[];
     }
 
-    private static integer(tag: NBTTag, name: string): number {
+    private static integer(tag: Tag, name: string): number {
         if (!tag || typeof tag.value !== "number" || !Number.isInteger(tag.value)) {
             throw new MineRenderError(`Anvil ${name} must be an integer`);
         }
@@ -406,7 +406,7 @@ export class AnvilParser {
         return block;
     }
 
-    private static unpack(tag: NBTTag, paletteSize: number, modern: boolean, dataVersion?: number,
+    private static unpack(tag: Tag, paletteSize: number, modern: boolean, dataVersion?: number,
         layout: { count: number; minBits: number; name: string } = BLOCK_STATE_LAYOUT): Uint16Array {
         const indices = new Uint16Array(layout.count);
         if (paletteSize === 1 && (!tag || (tag.type === "longArray" && tag.value.length === 0))) return indices;

@@ -1,5 +1,4 @@
 import { defineConfig, Options } from "tsup";
-import { polyfillNode } from "esbuild-plugin-polyfill-node";
 import type { Plugin } from "esbuild";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -124,9 +123,6 @@ export default defineConfig([
         noExternal: [/.*/],
         // keep the historical dist/bundle.js path rather than tsup's default .global.js
         outExtension: () => ({ js: ".js" }),
-        // structure loading goes through prismarine-nbt, which needs zlib - a standalone bundle
-        // has to carry that itself. The bundler-facing builds above leave it to the consumer.
-        esbuildPlugins: [polyfillNode()],
         esbuildOptions(options) {
             options.define = { ...options.define, ...browserDefines, global: "globalThis" };
         }

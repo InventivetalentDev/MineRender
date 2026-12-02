@@ -1,5 +1,5 @@
-import type { Compound, NBT } from "prismarine-nbt";
 import { MineRenderError } from "../../error/MineRenderError";
+import type { NBT, NBTCompound, NBTTag } from "../../nbt/NBT";
 import { Block } from "../block/Block";
 import { TripleArray } from "../Model";
 import { MultiBlockBlock, MultiBlockStructure } from "./MultiBlockStructure";
@@ -53,9 +53,9 @@ export class LitematicaParser {
 
 }
 
-type Tag = Compound["value"][string];
+type Tag = NBTTag | undefined;
 
-function readRegion(tags: Compound["value"], name: string, dataVersion: number | undefined,
+function readRegion(tags: NBTCompound["value"], name: string, dataVersion: number | undefined,
                     combined: Map<string, MultiBlockBlock>): LitematicaRegion {
     const position = blockPosition(compound(tags.Position, `region ${name} Position`));
     const signedSize = blockPosition(compound(tags.Size, `region ${name} Size`));
@@ -80,7 +80,7 @@ function readRegion(tags: Compound["value"], name: string, dataVersion: number |
         }
         return [pair[0] >>> 0, pair[1] >>> 0];
     });
-    const blockEntities = new Map<number, Compound>();
+    const blockEntities = new Map<number, NBTCompound>();
     for (const tile of compounds(tags.TileEntities, "TileEntities")) {
         const pos = blockPosition(tile);
         if (pos.some((value, axis) => value < 0 || value >= size[axis])) {
@@ -124,7 +124,7 @@ function readRegion(tags: Compound["value"], name: string, dataVersion: number |
         }
         // Entity positions use the selected first corner, even when the region size is negative.
         const absolute = pos.value.value.map((value, axis) => (value as number) + position[axis]) as TripleArray;
-        const value: Compound["value"] = { ...entity, Pos: { type: "list", value: { type: "double", value: [...absolute] } } };
+        const value: NBTCompound["value"] = { ...entity, Pos: { type: "list", value: { type: "double", value: [...absolute] } } };
         return { position: absolute, nbt: { type: "compound", value } };
     });
     return { name, position, signedSize, size, blocks, entities, dataVersion };
@@ -141,27 +141,27 @@ function integer(tag: Tag, name: string): number {
     return tag.value;
 }
 
-function compound(tag: Tag, name: string): Compound["value"] {
+function compound(tag: Tag, name: string): NBTCompound["value"] {
     if (tag?.type !== "compound" || !tag.value || typeof tag.value !== "object" || Array.isArray(tag.value)) {
         throw new MineRenderError(`Litematica ${name} must be a compound`);
     }
     return tag.value;
 }
 
-function blockPosition(tags: Compound["value"]): TripleArray {
+function blockPosition(tags: NBTCompound["value"]): TripleArray {
     return ["x", "y", "z"].map(axis => integer(tags[axis], axis)) as TripleArray;
 }
 
-function compounds(tag: Tag, name: string): Compound["value"][] {
+function compounds(tag: Tag, name: string): NBTCompound["value"][] {
     if (tag === undefined) return [];
     if (tag.type === "list" && Array.isArray(tag.value.value)) {
         if (tag.value.value.length === 0) return [];
-        if (tag.value.type === "compound") return tag.value.value as Compound["value"][];
+        if (tag.value.type === "compound") return tag.value.value as NBTCompound["value"][];
     }
     throw new MineRenderError(`Litematica ${name} must be a compound list`);
 }
 
-function blockState(tags: Compound["value"]): Block {
+function blockState(tags: NBTCompound["value"]): Block {
     const name = tags.Name;
     if (name?.type !== "string" || !/^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+$/.test(name.value)) {
         throw new MineRenderError("Litematica palette entry must have a block Name");

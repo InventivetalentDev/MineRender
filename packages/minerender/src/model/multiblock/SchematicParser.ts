@@ -1,5 +1,5 @@
-import type { Compound, NBT } from "prismarine-nbt";
 import { MineRenderError } from "../../error/MineRenderError";
+import type { NBT, NBTCompound } from "../../nbt/NBT";
 import { TripleArray } from "../Model";
 import { MultiBlockBlock, MultiBlockStructure } from "./MultiBlockStructure";
 import { resolveLegacyBlockState } from "./LegacyBlocks";
@@ -38,7 +38,7 @@ export class SchematicParser {
         if (addBlocks && (addBlocks.type !== "byteArray" || !Array.isArray(addBlocks.value))) {
             throw new MineRenderError("Schematic AddBlocks must be a byte array");
         }
-        const tileEntities = new Map<number, Compound>();
+        const tileEntities = new Map<number, NBTCompound>();
         for (const tile of compoundList(tags, "TileEntities")) {
             const position = ["x", "y", "z"].map((axis, i) => {
                 const coordinate = tile[axis];
@@ -99,12 +99,12 @@ export interface SchematicParserOptions {
     lenient?: boolean;
 }
 
-function compoundList(tags: Compound["value"], name: string): Compound["value"][] {
+function compoundList(tags: NBTCompound["value"], name: string): NBTCompound["value"][] {
     const tag = tags[name];
     if (!tag) return [];
     if (tag.type === "list" && Array.isArray(tag.value.value)) {
         if (tag.value.value.length === 0) return [];
-        if (tag.value.type === "compound") return tag.value.value as Compound["value"][];
+        if (tag.value.type === "compound") return tag.value.value as NBTCompound["value"][];
     }
     throw new MineRenderError(`Schematic ${name} must be a compound list`);
 }
