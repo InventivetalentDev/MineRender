@@ -1,10 +1,9 @@
 {
-    // Serves ./dist at https://minerender.org/dist/. The route is attached in the Cloudflare dashboard.
+    // Serves the files allowed by .assetsignore at https://minerender.org. The routes are attached in the Cloudflare dashboard.
     "name": "minerender-v1-dist",
     "compatibility_date": "2026-11-11",
     "assets": {
-        "directory": "./dist",
-        "base_path": "/dist",
+        "directory": ".",
         "html_handling": "none",
         "not_found_handling": "none"
     },
