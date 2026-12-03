@@ -7,7 +7,8 @@
     "build": "webpack --progress",
     "build:w": "webpack --progress --watch",
     "build:silent": "webpack",
-    "docs": "./node_modules/.bin/esdoc"
+    "docs": "./node_modules/.bin/esdoc",
+    "deploy:dist": "npx --yes wrangler@4.160.1 deploy"
   },
   "author": "Haylee Schäfer",
   "license": "MIT",
