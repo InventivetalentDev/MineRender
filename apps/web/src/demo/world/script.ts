@@ -1,8 +1,9 @@
 import {
-    AnvilParser, AnvilWorldSource, AssetLoader, ChunkData, MineRenderWorld, Renderer, WorldStreamer,
+    AnvilParser, AnvilWorldSource, AssetLoader, MineRenderWorld, Renderer, WorldStreamer,
     type AnvilChunk, type AnvilExternalChunkReader, type WorldChunkSource, type WorldEntityIntersection
 } from "minerender";
 import { Box3, Box3Helper, Color, Raycaster, Vector2, Vector3, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from "three";
+import { sampleChunk } from "./sampleWorld";
 
 interface RegionFile { x: number; z: number; file: File }
 interface Dimension { label: string; regions: Map<string, RegionFile>; entityRegions: Map<string, RegionFile>; externalChunks: Map<string, File> }
@@ -15,7 +16,7 @@ const status = element("status");
 const retry = element<HTMLButtonElement>("retry");
 const viewport = element("viewport");
 const renderer = new Renderer({
-    camera: { near: 1, far: 32000, position: [668, 680, 668], lookingAt: [128, 80, 128] },
+    camera: { near: 1, far: 32000, position: [740, 760, 740], lookingAt: [128, 80, 128] },
     controls: { enabled: true }, composer: { enabled: false },
     render: { autoResize: false, fpsLimit: 30 }
 });
@@ -271,27 +272,7 @@ function updateStats(): void {
     element("world-stats").textContent = `View center: chunk ${x}, ${z} · ${streamer?.loadedChunks.length ?? 0} loaded · ${streamer?.pendingChunks ?? 0} pending · ${streamer?.failedChunks.length ?? 0} failed · ${info.render.calls} draw calls · ${info.render.triangles.toLocaleString()} triangles`;
 }
 
-const sample: Source = {
-    label: "Sample terrain",
-    source: {
-        async getChunk(x, z): Promise<AnvilChunk> {
-            const data = new ChunkData();
-            for (let localZ = 0; localZ < 16; localZ++) {
-                for (let localX = 0; localX < 16; localX++) {
-                    const height = 2 + Math.floor((Math.sin((x * 16 + localX) / 11) + Math.cos((z * 16 + localZ) / 15) + 2) * 1.25);
-                    for (let y = 0; y <= height; y++) {
-                        data.set(localX + localZ * 16 + y * 256, {
-                            type: y === height ? "minecraft:grass_block" : y >= height - 2 ? "minecraft:dirt" : "minecraft:stone"
-                        });
-                    }
-                }
-            }
-            const biomes = Array.from({ length: 64 }, (_, index) => x * 16 + (index % 4) * 4 < 8
-                ? "minecraft:plains" : "minecraft:desert");
-            return { x, z, sections: [{ y: 0, data, biomes }] };
-        }
-    }
-};
+const sample: Source = { label: "Sample world", source: { getChunk: async (x, z) => sampleChunk(x, z) } };
 
 function collectDimensions(files: File[]): Map<string, Dimension> {
     const result = new Map<string, Dimension>();
@@ -422,9 +403,9 @@ for (const id of ["world-folder", "region-files"]) input(id).addEventListener("c
     input(id).value = "";
 });
 element("sample").addEventListener("click", () => runChange(async () => {
-    select("dimension").replaceChildren(new Option("Sample terrain"));
+    select("dimension").replaceChildren(new Option("Sample world"));
     select("dimension").disabled = true;
-    element("source-info").textContent = "Procedural terrain with a plains/desert biome border and no world download.";
+    element("source-info").textContent = "A generated landscape that repeats every 48 blocks, with saved light, mobs, and a plains/swamp biome border. Use the Fly camera to enter the cave in the hill.";
     await replaceSource(sample, { x: 0, z: 0, y: 5 });
 }));
 select("dimension").addEventListener("change", () => {
