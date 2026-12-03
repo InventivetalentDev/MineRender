@@ -96,10 +96,13 @@ test.serial("ImageRenderer captures native PNG pixels at two sizes and crops to 
     await t.throwsAsync(target.toBlob(false, "image/jpeg"), { message: /only image\/png/ });
 });
 
-test.serial("ImageRenderer reuses shader programs after their materials are disposed", async t => {
+test.serial("ImageRenderer reuses shader programs after their materials are disposed and frees them with the queue", async t => {
     const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
-    const images = new ImageRenderer(target);
+    const images = new ImageRenderer(target), context = target.renderer.getContext();
     t.teardown(() => { images.dispose(); target.dispose(); });
+    let deleted = 0;
+    const deleteProgram = context.deleteProgram;
+    context.deleteProgram = program => { deleted++; deleteProgram.call(context, program); };
     const draw = (color: string) => images.render(async scene => {
         const geometry = new PlaneGeometry(1, 1), material = new ShaderMaterial({
             vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -115,6 +118,26 @@ test.serial("ImageRenderer reuses shader programs after their materials are disp
     const other = decode(new Uint8Array(await (await draw("0.0, 1.0, 0.0")).blob.arrayBuffer()));
     t.deepEqual(pixel(other, 1, 1), [0, 255, 0, 255]);
     t.is(target.renderer.info.programs!.length, 2);
+
+    // The app still owns a material that it hasn't disposed.
+    const geometry = new PlaneGeometry(1, 1), shared = new MeshBasicMaterial();
+    await images.render(async scene => { scene.add(new Mesh(geometry, shared)); }, { size: [2, 2] });
+    t.is(deleted, 0);
+    images.dispose();
+    t.is(deleted, 2);
+    t.is(target.renderer.info.programs!.length, 1);
+    geometry.dispose();
+    shared.dispose();
+    t.is(deleted, 3);
+    t.is(target.renderer.info.programs!.length, 0);
+});
+
+test.serial("ImageRenderer rejects images that the native context can't allocate", async t => {
+    const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+    const images = new ImageRenderer(target);
+    t.teardown(() => { images.dispose(); target.dispose(); });
+    const { maxTextureSize } = target.renderer.capabilities;
+    await t.throwsAsync(images.render(async () => {}, { size: [maxTextureSize + 1, 8] }), { message: /WebGL limit/ });
 });
 
 test.serial("native capture preserves texture orientation, sRGB and straight alpha without a DOM or animation callbacks", async t => {

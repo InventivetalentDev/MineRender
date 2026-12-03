@@ -1,5 +1,7 @@
 import test, { ExecutionContext } from "ava";
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, PerspectiveCamera } from "three";
+import { BoxGeometry, BufferGeometry, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera,
+    PlaneGeometry, PerspectiveCamera, Vector3 } from "three";
+import { AssetKey } from "../src/assets/AssetKey";
 import { Caching } from "../src/cache/Caching";
 import { ImageRenderer, type ImageOptions } from "../src/export/ImageRenderer";
 import { MineRenderScene } from "../src/renderer/MineRenderScene";
@@ -27,7 +29,7 @@ function fixture(t: ExecutionContext) {
     const context = { drawingBufferWidth: 1, drawingBufferHeight: 1, isContextLost: () => settings.lost };
     const target = {
         scene, camera, controls: undefined,
-        renderer: { getPixelRatio: () => 1, getContext: () => context, properties: { get: () => ({}) } },
+        renderer: { getPixelRatio: () => 1, getContext: () => context, properties: { get: () => ({}) }, capabilities: { maxTextureSize: 4096 } },
         resize(width: number, height: number) {
             resizes.push([width, height]);
             if (settings.limited) return;
@@ -111,6 +113,31 @@ test("fits each live instance and skips freed slots", async t => {
     t.deepEqual(draws[0].frustum, [-5, 4, -1, 1, 0, 4]);
 });
 
+test("fits only the parts of meshes and lines that are drawn", async t => {
+    const { images } = fixture(t);
+    const material = new MeshBasicMaterial(), hidden = new MeshBasicMaterial({ visible: false }), stroke = new LineBasicMaterial();
+    // The first three indices draw a triangle of 4×3 units. The others reach x = 100.
+    const triangles = new BufferGeometry().setFromPoints([[0, 0], [4, 0], [4, 3], [100, 0]].map(([x, y]) => new Vector3(x, y)));
+    triangles.setIndex([0, 1, 2, 0, 3, 2]);
+    const grouped = triangles.clone(), limited = triangles.clone();
+    grouped.addGroup(0, 3, 0);
+    grouped.addGroup(3, 3, 1);
+    limited.setDrawRange(0, 3);
+    t.teardown(() => [material, hidden, stroke, triangles, grouped, limited].forEach(resource => resource.dispose()));
+    const fit = async (...objects: (Mesh | LineSegments)[]) => {
+        const { width, height } = await images.render(async scene => { scene.add(...objects); }, { ...front, scale: 1 });
+        return [width, height];
+    };
+
+    t.deepEqual(await fit(new Mesh(triangles, material)), [100, 3]);
+    const otherLayer = new Mesh(triangles, material);
+    otherLayer.layers.set(1);
+    t.deepEqual(await fit(new Mesh(limited, material), new Mesh(triangles, hidden), otherLayer), [4, 3]);
+    t.deepEqual(await fit(new Mesh(grouped, [material, hidden])), [4, 3]);
+    t.deepEqual(await fit(new LineSegments(triangles, stroke)), [100, 3]);
+    t.deepEqual(await fit(new LineSegments(limited, stroke)), [4, 3]);
+});
+
 test("GUI layers and definitions use slot bounds even without a mesh", async t => {
     const { images, draws } = fixture(t);
     const layers = slot(6);
@@ -151,8 +178,31 @@ test.serial("equal requests share a load and one caller can abort independently"
     t.is(loads, 1);
     load.release();
     const image = await second;
+    t.true(Object.isFrozen(image));
     t.is(await images.render(slot(), size), image);
     t.is(draws.length, 1);
+});
+
+test.serial("a request keeps its content when the caller changes it, and property order doesn't matter", async t => {
+    const { images, draws } = fixture(t);
+    const load = gate(), controller = new AbortController(), items: unknown[] = [];
+    stubGui(t, layers => { items.push((layers[0] as { item: unknown }).item); return load.promise; });
+    const layer = (width: number) => ({ item: AssetKey.parse("models", "minecraft:item/stone"), size: [width, 8] as [number, number], context: { count: 0 } });
+    const edited = [layer(8)];
+    const first = t.throwsAsync(images.render(edited, { scale: 1, signal: controller.signal }), { name: "AbortError" });
+    const second = images.render([layer(8)], { scale: 1 });
+    controller.abort();
+    edited[0].size[0] = 29;
+    load.release();
+    await first;
+    const image = await second;
+    t.like(image, { width: 8, height: 8 });
+    t.deepEqual(items, [layer(8).item]);
+    t.true(items[0] instanceof AssetKey);
+    const { item, size, context } = layer(8);
+    t.is(await images.render([{ context, size, item }], { scale: 1 }), image);
+    t.like(await images.render(edited, { scale: 1 }), { width: 29, height: 8 });
+    t.is(draws.length, 2);
 });
 
 test.serial("dropping the last caller evicts a loading job immediately and skips its draw", async t => {
@@ -218,6 +268,25 @@ test("a callback that rejects disposes scene objects it already added", async t 
     t.is(draws.length, 0);
 });
 
+for (const attached of [false, true]) {
+    test(`a returned scene object is disposed once, ${attached ? "after the objects inside it" : "even outside the scene"}`, async t => {
+        const { images } = fixture(t);
+        const disposals: string[] = [];
+        class Tracked extends SceneObject {
+            dispose() { disposals.push(this.name); super.dispose(); }
+        }
+        await images.render(async scene => {
+            const outer = new Tracked(), inner = new Tracked();
+            outer.name = "outer";
+            inner.name = "inner";
+            outer.add(new Group().add(inner));
+            if (attached) scene.add(outer);
+            return outer;
+        }, size);
+        t.deepEqual(disposals, attached ? ["inner", "outer"] : ["outer"]);
+    });
+}
+
 for (const fails of [false, true]) {
     test.serial(`a cache clear during a ${fails ? "failed" : "successful"} load reloads before drawing`, async t => {
         const { images, draws } = fixture(t);
@@ -241,6 +310,25 @@ for (const fails of [false, true]) {
         t.is(draws.length, 2);
     });
 }
+
+test.serial("an encoder failure reloads the image only if the caches were cleared in the meantime", async t => {
+    const { images, settings, draws } = fixture(t);
+    const encodings = [gate<Blob>(), gate<Blob>()];
+    const encodingStarted = gate();
+    settings.encode = () => {
+        encodingStarted.release();
+        return encodings[draws.length - 1]?.promise ?? Promise.resolve(png());
+    };
+    const reloaded = images.render(blank, size);
+    await encodingStarted.promise;
+    Caching.clear();
+    encodings[0].release(Promise.reject(new Error("old encoder failure")) as never);
+    encodings[1].release(png());
+    t.like(await reloaded, { width: 32, height: 32 });
+    t.is(draws.length, 2);
+    settings.encode = async () => { throw new Error("encoder failed"); };
+    await t.throwsAsync(images.render(blank, size), { message: "encoder failed" });
+});
 
 test("a context lost before or during the draw rejects and leaves the image uncached", async t => {
     const { images, settings, draws } = fixture(t);
@@ -314,7 +402,7 @@ test.serial("disposal releases an owned renderer once", t => {
 });
 
 test("rejects invalid options, a scale without bounds, and an unsupported drawing buffer size", async t => {
-    const { images, settings } = fixture(t);
+    const { images, settings, resizes } = fixture(t);
     await t.throwsAsync(images.render(blank, {}), { message: /size or scale/ });
     await t.throwsAsync(images.render(blank, { size: [Infinity, 2] }), { message: /size/ });
     await t.throwsAsync(images.render(blank, { size: [0.1, 2] }), { message: /size/ });
@@ -325,6 +413,8 @@ test("rejects invalid options, a scale without bounds, and an unsupported drawin
     await t.throwsAsync(images.render(blank, { ...size, direction: [0, Infinity, 1] }), { message: /direction/ });
     await t.throwsAsync(images.render(blank, { scale: 1 }), { message: /bounds or a frame/ });
     t.like(await images.render(blank, { scale: 1, frame: [-2, 0, 4, 5] }), { width: 4, height: 5 });
+    await t.throwsAsync(images.render(blank, { size: [4097, 8] }), { message: /4097×8.*4096/ });
+    t.deepEqual(resizes, [[4, 5]]);
     settings.limited = true;
     await t.throwsAsync(images.render(blank, size), { message: /32×32.*4×5/ });
 });

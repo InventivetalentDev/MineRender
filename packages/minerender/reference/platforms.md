@@ -91,7 +91,7 @@ Node renderers disable stats, automatic window resizing, and controls; explicitl
 
 ### Render still images in Node.js
 
-Supply a `NodeRenderer` to `ImageRenderer`. Dispose both when you finish. ZIP resource packs require the browser entry.
+Supply a `NodeRenderer` to `ImageRenderer`. When you finish, dispose the `ImageRenderer` first: it frees the shaders that it keeps for later images, which a disposed renderer can no longer do. ZIP resource packs require the browser entry.
 
 ```ts
 import { ImageRenderer, NodeRenderer } from "minerender/node";

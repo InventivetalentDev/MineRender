@@ -57,7 +57,7 @@ const sets: Record<string, Partial<RunOptions>[]> = {
     loads: [1, 4, 8, 16].map(loads => ({ count: 200, source: "pack", loads })),
     memory: [{ count: 500 }, { content: "skins", count: 500 }],
     methods: methods.flatMap(method => counts.flatMap(count => (["cold", "memory"] as const)
-        .map(cache => ({ method, count, cache, source: "pack", loads: 8 }))))
+        .map(cache => ({ method, count, cache, source: "pack", loads: 8, output: "toBlob" }))))
 };
 
 async function execute<T>(action: () => Promise<T>) {

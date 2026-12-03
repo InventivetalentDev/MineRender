@@ -1,5 +1,5 @@
 import { Box3, Matrix4, Vector3 } from "three";
-import type { OrthographicCamera } from "three";
+import type { Line, Material, Mesh, OrthographicCamera } from "three";
 import { Caching } from "../cache/Caching";
 import type { Disposable } from "../Disposable";
 import type { GuiLayer } from "../gui/GuiLayer";
@@ -20,6 +20,7 @@ export type ImageObjectDefinition = WithoutId<SceneObjectDefinition>;
  * GUI layers, a scene object, or a callback that adds objects to the given scene.
  * Callback images are not cached. A callback runs again if `Caching.clear()` is called before its image is done.
  * ImageRenderer disposes the callback's result and every MineRender object in the scene after drawing.
+ * Meshes, lines and GUI slots count when content is fitted into the image. Other objects need a `frame`.
  */
 export type ImageContent = readonly GuiLayer[] | ImageObjectDefinition | ((scene: MineRenderScene) => Promise<Disposable | void>);
 
@@ -30,7 +31,7 @@ export interface ImageOptions {
     scale?: number;
     /** Area to show in scene units, with y growing down from the view-plane origin. A shared frame keeps images at the same scale. */
     frame?: readonly [x: number, y: number, width: number, height: number];
-    /** Direction towards the camera. Defaults to [0, 0, 1] for GUI layers, GUI definitions and items in their GUI pose, or [1, 0.75, 1] otherwise. */
+    /** Direction towards the camera. Defaults to [0, 0, 1] for GUI layers, GUI definitions and items, or [1, 0.75, 1] otherwise. */
     direction?: TripleArray;
     /** Higher priorities load first. Equal priorities load in request order. Defaults to 0. */
     priority?: number;
@@ -38,11 +39,10 @@ export interface ImageOptions {
     signal?: AbortSignal;
 }
 
-export interface RenderedImage { blob: Blob; width: number; height: number; }
+export interface RenderedImage { readonly blob: Blob; readonly width: number; readonly height: number; }
 
 const LOAD_LIMIT = 8;
 const CACHE_LIMIT = 500;
-const retainedPrograms = new WeakSet<object>();
 
 interface Job {
     key: string | undefined;
@@ -54,6 +54,14 @@ interface Job {
     result: Promise<RenderedImage>;
     resolve: (image: RenderedImage) => void;
     reject: (error: unknown) => void;
+}
+
+/** Copies arrays, records and asset keys with sorted property names, so that equal content has the same JSON. */
+function copyContent<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(copyContent) as T;
+    if (typeof value !== "object" || value === null) return value;
+    const entries = Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([name, entry]) => [name, copyContent(entry)]);
+    return Object.setPrototypeOf(Object.fromEntries(entries), Object.getPrototypeOf(value));
 }
 
 function isLayers(content: ImageContent): content is readonly GuiLayer[] {
@@ -78,8 +86,14 @@ export class ImageRenderer implements Disposable {
     private running = 0;
     private drawTurn = Promise.resolve();
     private disposed = false;
+    private readonly programs = new WeakSet<object>();
+    /** One material per shader program, with whether its disposal was requested. */
+    private readonly materials = new Map<Material, boolean>();
 
-    /** Dedicate the supplied renderer to this queue. Objects and lights in its scene appear in every image. */
+    /**
+     * Dedicate the supplied renderer to this queue. Lights in its scene apply to every image.
+     * The requested content alone sets the framing and depth range, so add other objects through a callback.
+     */
     constructor(renderer?: Renderer) {
         this.ownsRenderer = renderer === undefined;
         this.renderer = renderer ?? new Renderer(ImageRenderer.RENDERER_OPTIONS);
@@ -90,9 +104,10 @@ export class ImageRenderer implements Disposable {
         this.camera = camera;
     }
 
-    /** Renders a PNG. Supply size, scale, or both, and keep content unchanged until the promise resolves. */
+    /** Renders a PNG. Supply size, scale, or both. */
     public async render(content: ImageContent, options: ImageOptions): Promise<RenderedImage> {
         if (this.disposed) throw new Error("ImageRenderer is disposed");
+        content = copyContent(content);
         const { size: requestedSize, scale, priority = 0, signal } = options;
         signal?.throwIfAborted();
         const size = requestedSize && [Math.round(requestedSize[0]), Math.round(requestedSize[1])] as const;
@@ -144,13 +159,21 @@ export class ImageRenderer implements Disposable {
         }
     }
 
-    /** Rejects pending images. A supplied renderer stays usable. */
+    /**
+     * Rejects pending images and frees the shaders kept for later ones.
+     * A supplied renderer stays usable. Dispose it after this queue, or the shaders stay in a WebGL context that you own.
+     */
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
         for (const job of this.jobs) job.reject(new Error("ImageRenderer is disposed"));
         this.jobs.clear();
         this.entries.clear();
+        for (const [material, requested] of this.materials) {
+            delete (material as Partial<Material>).dispose;
+            if (requested) material.dispose();
+        }
+        this.materials.clear();
         if (this.ownsRenderer) this.renderer.dispose();
     }
 
@@ -177,9 +200,9 @@ export class ImageRenderer implements Disposable {
         try {
             while (this.jobs.has(job)) {
                 const generation = Caching.generation;
-                const scene = new MineRenderScene();
-                let loaded: Disposable | void = undefined, capture: ReturnType<ImageRenderer["capture"]>;
                 try {
+                    const scene = new MineRenderScene();
+                    let loaded: Disposable | void = undefined, capture: ReturnType<ImageRenderer["capture"]>;
                     try {
                         if (isLayers(job.content)) await scene.addGui(job.content);
                         else if (typeof job.content === "function") loaded = await job.content(scene);
@@ -187,24 +210,24 @@ export class ImageRenderer implements Disposable {
                             const { SceneDocumentLoader } = await import("../scene/SceneDocumentLoader");
                             loaded = await SceneDocumentLoader.loadObject(scene, { ...job.content, id: "image" });
                         }
-                    } catch (error) {
+                        if (!this.jobs.has(job)) return;
+                        await (this.drawTurn = this.drawTurn.then(yieldToEventLoop));
+                        if (!this.jobs.has(job)) return;
                         if (generation !== Caching.generation) continue;
-                        throw error;
+                        capture = this.capture(scene, job.options);
+                    } finally {
+                        this.clean(scene, loaded);
                     }
-                    if (!this.jobs.has(job)) return;
-                    await (this.drawTurn = this.drawTurn.then(yieldToEventLoop));
-                    if (!this.jobs.has(job)) return;
+                    const image = Object.freeze({ ...capture, blob: await capture.blob });
                     if (generation !== Caching.generation) continue;
-                    capture = this.capture(scene, job.options);
-                } finally {
-                    this.clean(scene, loaded);
+                    if (!this.removeJob(job)) return;
+                    if (job.key !== undefined) this.store(job.key, image, generation);
+                    job.resolve(image);
+                    return;
+                } catch (error) {
+                    // A failure with assets that were cleared in the meantime says nothing about the new ones.
+                    if (generation === Caching.generation) throw error;
                 }
-                const image = { ...capture, blob: await capture.blob };
-                if (generation !== Caching.generation) continue;
-                if (!this.removeJob(job)) return;
-                if (job.key !== undefined) this.store(job.key, image, generation);
-                job.resolve(image);
-                return;
             }
         } catch (error) {
             if (this.removeJob(job)) job.reject(error);
@@ -223,11 +246,13 @@ export class ImageRenderer implements Disposable {
     }
 
     private clean(scene: MineRenderScene, loaded: Disposable | void): void {
+        // A returned object that is in the scene is disposed below, after the objects inside it.
+        const attached = loaded && isSceneObject(loaded) && scene.getObjectById(loaded.id) === loaded;
         try {
-            loaded?.dispose();
+            if (!attached) loaded?.dispose();
         } finally {
             const objects: SceneObject[] = [];
-            scene.traverse(object => { if (object !== loaded && isSceneObject(object)) objects.push(object); });
+            scene.traverse(object => { if (isSceneObject(object)) objects.push(object); });
             try {
                 for (const object of objects.reverse()) {
                     object.removeFromParent();
@@ -256,14 +281,16 @@ export class ImageRenderer implements Disposable {
             scene.removeFromParent();
         }
         // Three frees a program and the IDs of its shader sources with the last material that uses them. Items own their materials,
-        // so each image would compile its shaders again. Three can't free them for a material it has no record of.
+        // so each image would compile its shaders again. One material per program therefore keeps its record until this queue is disposed.
         scene.traverseVisible(object => {
             if (!isMesh(object)) return;
             for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
                 const programs = [...(renderer.properties.get(material) as { programs?: Map<string, object> }).programs?.values() ?? []];
-                if (programs.every(program => retainedPrograms.has(program))) continue;
-                for (const program of programs) retainedPrograms.add(program);
-                renderer.properties.remove(material);
+                // A material with its own dispose function belongs to the app or to another queue.
+                if (programs.every(program => this.programs.has(program)) || Object.prototype.hasOwnProperty.call(material, "dispose")) continue;
+                for (const program of programs) this.programs.add(program);
+                this.materials.set(material, false);
+                material.dispose = () => { this.materials.set(material, true); };
             }
         });
         return { width, height, blob };
@@ -282,16 +309,27 @@ export class ImageRenderer implements Disposable {
         const { min, max } = bounds;
         scene.traverseVisible(object => {
             view.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
-            if (isMesh(object)) {
+            if ((isMesh(object) || (object as Line).isLine) && object.layers.test(camera.layers)) {
                 const instanced = isInstancedMesh(object);
-                const vertices = object.geometry.getAttribute("position")?.count ?? 0;
+                const { material, geometry: { attributes: { position }, index, groups, drawRange } } = object as Mesh | Line;
+                const count = position ? (index ?? position).count : 0;
+                const ranges = Array.isArray(material) ? groups.filter(group => material[group.materialIndex!]?.visible)
+                    : material.visible ? [{ start: 0, count }] : [];
                 for (let slot = 0; slot < (instanced ? object.count : 1); slot++) {
                     if (instanced) {
                         object.getMatrixAt(slot, instance);
                         if (instance.determinant() === 0) continue;
                     }
                     const transform = instanced ? matrix.multiplyMatrices(view, instance) : view;
-                    for (let i = 0; i < vertices; i++) bounds.expandByPoint(object.getVertexPosition(i, point).applyMatrix4(transform));
+                    for (const range of ranges) {
+                        const end = Math.min(count, range.start + range.count, drawRange.start + drawRange.count);
+                        for (let i = Math.max(range.start, drawRange.start); i < end; i++) {
+                            const vertex = index ? index.getX(i) : i;
+                            if (isMesh(object)) object.getVertexPosition(vertex, point);
+                            else point.fromBufferAttribute(position, vertex);
+                            bounds.expandByPoint(point.applyMatrix4(transform));
+                        }
+                    }
                 }
             }
             const gui = object as GuiObject;
@@ -315,6 +353,11 @@ export class ImageRenderer implements Disposable {
         const height = size?.[1] ?? Math.max(1, Math.ceil(extentHeight * scale! - 0.001));
         const pixelsPerUnit = scale ?? (extentWidth || extentHeight ? Math.min(width / extentWidth, height / extentHeight) : 1);
         const context = this.renderer.renderer.getContext();
+        const { maxTextureSize } = this.renderer.renderer.capabilities;
+        // Native contexts report the requested size even when they can't allocate it.
+        if (Math.max(width, height) > maxTextureSize) {
+            throw new Error(`Image size ${width}×${height} exceeds the WebGL limit of ${maxTextureSize} pixels per side`);
+        }
         const matchesSize = () => context.drawingBufferWidth === width && context.drawingBufferHeight === height;
         if (!matchesSize()) this.renderer.resize(width, height);
         if (!matchesSize()) {

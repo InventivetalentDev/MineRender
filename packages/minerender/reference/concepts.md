@@ -111,9 +111,10 @@ const layers = await GuiHelper.tooltip(["Diamond"]);
 const tooltip = await images.render(layers, { scale: 4, priority: 10 });
 ```
 
-- Asset sources, the version, and asset caches belong to the page. Call `Caching.clear()` after a change. Pending images reload and older results are dropped.
+- Asset sources, the version, and asset caches belong to the page. Call `Caching.clear()` after a change. Pending images reload, and later requests render again.
 - Animated textures and glint are captured at draw time. A cached image retains that frame.
 - Callback images are not cached. A callback runs again if the caches are cleared before its image is done.
+- Meshes, lines, and GUI slots count when content is fitted into the image. Set a `frame` for points or sprites.
 - The app creates and revokes object URLs and calls `images.dispose()` when it finishes with the renderer.
 - Images are orthographic PNGs.
 
