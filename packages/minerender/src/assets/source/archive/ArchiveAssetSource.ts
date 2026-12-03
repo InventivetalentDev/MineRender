@@ -111,8 +111,10 @@ export class ArchiveAssetSource extends AssetSource implements ArchiveProxy {
             const blob = await entry.getData();
             const request: RequestConfig = { url: selectedPath };
             parser.config(request);
+            request.signal?.throwIfAborted();
             const data = request.responseType === "arraybuffer" ? await blob.arrayBuffer() : JSON.parse(await blob.text());
-            return await parser.parse({ data, url: selectedPath, status: 200, statusText: "OK", headers: new Headers() });
+            const headers = new Headers({ "Content-Length": String(blob.size), "Content-Type": blob.type });
+            return await parser.parse({ data, url: selectedPath, status: 200, statusText: "OK", headers });
         } catch (cause) {
             if (cause instanceof AssetLoadError) throw cause;
             throw new AssetLoadError(this, key, selectedPath, cause);

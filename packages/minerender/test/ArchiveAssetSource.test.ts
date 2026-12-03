@@ -2,7 +2,7 @@ import test from "ava";
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { AssetKey, AssetLoader, AssetParser, AssetSource, shutdown } from "../src";
 import { AssetLoadError } from "../src/assets/source/AssetSource";
-import type { BinaryAsset } from "../src/assets/source/HostedAssetSource";
+import { HostedAssetSource, type BinaryAsset } from "../src/assets/source/HostedAssetSource";
 import { ArchiveAssetSource, type ArchiveAssetSourceOptions } from "../src/assets/source/archive/ArchiveAssetSource";
 import { PackFormats } from "../src/assets/source/archive/PackFormats";
 import type { ArchiveProxy } from "../src/assets/source/archive/ArchiveProxy";
@@ -70,6 +70,25 @@ test.serial("archive entries decode without requests or object URLs", async t =>
     t.deepEqual((await source.get<BinaryAsset>(binaryKey, AssetParser.BINARY))?.data, binary);
     const error = await t.throwsAsync(source.get(key("invalid"), AssetParser.MODEL), { instanceOf: AssetLoadError });
     t.is((error as AssetLoadError).path, invalidPath);
+});
+
+test.serial("archive parsers receive the entry's size and type, and can abort the load", async t => {
+    const parser = "fixture" as AssetParser, reason = new Error("cancelled");
+    let signal: AbortSignal | undefined;
+    t.teardown(() => { HostedAssetSource.PARSER_MAP.delete(parser); });
+    HostedAssetSource.PARSER_MAP.set(parser, {
+        config(request) { request.signal = signal; },
+        parse: response => ({ size: response.headers.get("Content-Length"), type: response.headers.get("Content-Type") })
+    });
+    const source = new ArchiveAssetSource({ getEntries: async () => [{
+        filename: "assets/minecraft/models/block/stone.json", directory: false,
+        getData: async () => new Blob(['{"source":"pack"}'], { type: "application/json" })
+    }] });
+
+    t.deepEqual(await source.get(key(), parser), { size: "17", type: "application/json" } as MinecraftAsset);
+    signal = AbortSignal.abort(reason);
+    const error = await t.throwsAsync(source.get(key(), parser), { instanceOf: AssetLoadError });
+    t.is(error?.cause, reason);
 });
 
 test.serial("the public blob factory resolves overlays from a ZIP resource pack", async t => {
