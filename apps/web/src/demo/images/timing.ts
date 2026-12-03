@@ -1,10 +1,10 @@
 import { BrowserCache, ImageLoader, ModelTextures, Requests, UVMapper, type RequestConfig } from "minerender";
 
-export const stages = ["queueWait", "network", "blobFetch", "zip", "storedReads", "storedWrites",
+export const stages = ["queueWait", "network", "zip", "storedReads", "storedWrites",
     "imageDecode", "atlas", "shader", "draw", "encode", "encodeBlocking"] as const;
 type Stage = typeof stages[number];
 type Interval = [number, number];
-type Pending = { start: number; fetched?: number };
+type Pending = { start: number; fetched?: boolean };
 let active: Timing | undefined;
 let textureSettled: (() => void) | undefined;
 
@@ -93,7 +93,6 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
             queue.push(entry);
             sample.pending.set(url, queue);
             return original.call(this, request).finally(() => {
-                if (entry.fetched !== undefined && url.startsWith("blob:")) sample.add("blobFetch", entry.fetched);
                 queue.splice(queue.indexOf(entry), 1);
                 if (!queue.length) sample.pending.delete(url);
             });
@@ -104,10 +103,10 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
         if (!(input instanceof Request) || !active) return fetch.call(this, input, init);
         const sample = active, queue = sample.pending.get(input.url);
         if (!queue?.length) return fetch.call(this, input, init);
-        const entry = queue.find(entry => entry.fetched === undefined);
+        const entry = queue.find(entry => !entry.fetched);
         if (entry) {
-            entry.fetched = performance.now();
-            sample.add("queueWait", entry.start, entry.fetched);
+            entry.fetched = true;
+            sample.add("queueWait", entry.start);
         }
         if (!/^https?:/.test(input.url)) return fetch.call(this, input, init);
         sample.requests.http++;

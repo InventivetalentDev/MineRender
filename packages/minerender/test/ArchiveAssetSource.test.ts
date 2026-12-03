@@ -2,17 +2,21 @@ import test from "ava";
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { AssetKey, AssetLoader, AssetParser, AssetSource, shutdown } from "../src";
 import { AssetLoadError } from "../src/assets/source/AssetSource";
+import { HostedAssetSource, type BinaryAsset } from "../src/assets/source/HostedAssetSource";
 import { ArchiveAssetSource, type ArchiveAssetSourceOptions } from "../src/assets/source/archive/ArchiveAssetSource";
 import { PackFormats } from "../src/assets/source/archive/PackFormats";
 import type { ArchiveProxy } from "../src/assets/source/archive/ArchiveProxy";
-import type { MinecraftAsset, Maybe } from "../src";
+import { Env, type EnvProvider } from "../src/Env";
+import { probeImageSize } from "../src/env/browser/probeImageSize";
+import { Requests } from "../src/request/Requests";
+import type { MinecraftAsset, Maybe, TextureAsset } from "../src";
 
 function archive(files: Record<string, unknown>, options: ArchiveAssetSourceOptions = {}): ArchiveAssetSource {
     return new ArchiveAssetSource({
         id: "fixture",
-        getEntries: async () => Object.keys(files).map(filename => ({
+        getEntries: async () => Object.entries(files).map(([filename, contents]) => ({
             filename, directory: false,
-            getData: async () => new Blob([JSON.stringify(files[filename])])
+            getData: async () => new Blob([contents instanceof Uint8Array ? new Uint8Array(contents) : JSON.stringify(contents)])
         }))
     }, options);
 }
@@ -35,6 +39,57 @@ test.afterEach.always(() => {
     AssetLoader.ROOT = originalRoot;
 });
 test.after.always(() => shutdown());
+
+test.serial("archive entries decode without requests or object URLs", async t => {
+    const originals = { request: Requests.genericRequest, createObjectURL: URL.createObjectURL, provider: Env["_provider"] };
+    t.teardown(() => {
+        Requests.genericRequest = originals.request;
+        URL.createObjectURL = originals.createObjectURL;
+        Env["_provider"] = originals.provider;
+    });
+    Requests.genericRequest = () => { throw new Error("Unexpected request"); };
+    URL.createObjectURL = () => { throw new Error("Unexpected object URL"); };
+    Env.register({ name: "test", imageSize: probeImageSize } as EnvProvider);
+
+    const model = { textures: { all: "minecraft:block/stone" } };
+    const png = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAQAAABeK7cBAAAADUlEQVR4nGNwY+iRAgACTwDtynKYqgAAAABJRU5ErkJggg==", "base64"));
+    const binary = Uint8Array.of(0, 128, 255);
+    const invalidPath = "assets/minecraft/models/block/invalid.json";
+    const source = archive({
+        "assets/minecraft/models/block/stone.json": model,
+        "assets/minecraft/textures/block/stone.png": png,
+        "data/minecraft/sample.bin": binary,
+        [invalidPath]: new TextEncoder().encode("{")
+    });
+
+    t.deepEqual(await source.get(key(), AssetParser.MODEL), model);
+    const image = await source.get<TextureAsset>(AssetKey.parse("textures", "block/stone"), AssetParser.IMAGE);
+    t.deepEqual([image?.width, image?.height], [2, 1]);
+    t.deepEqual(image?.data, png);
+    const binaryKey = new AssetKey("minecraft", "sample", undefined, undefined, "data", ".bin");
+    t.deepEqual((await source.get<BinaryAsset>(binaryKey, AssetParser.BINARY))?.data, binary);
+    const error = await t.throwsAsync(source.get(key("invalid"), AssetParser.MODEL), { instanceOf: AssetLoadError });
+    t.is((error as AssetLoadError).path, invalidPath);
+});
+
+test.serial("archive parsers receive the entry's size and type, and can abort the load", async t => {
+    const parser = "fixture" as AssetParser, reason = new Error("cancelled");
+    let signal: AbortSignal | undefined;
+    t.teardown(() => { HostedAssetSource.PARSER_MAP.delete(parser); });
+    HostedAssetSource.PARSER_MAP.set(parser, {
+        config(request) { request.signal = signal; },
+        parse: response => ({ size: response.headers.get("Content-Length"), type: response.headers.get("Content-Type") })
+    });
+    const source = new ArchiveAssetSource({ getEntries: async () => [{
+        filename: "assets/minecraft/models/block/stone.json", directory: false,
+        getData: async () => new Blob(['{"source":"pack"}'], { type: "application/json" })
+    }] });
+
+    t.deepEqual(await source.get(key(), parser), { size: "17", type: "application/json" } as MinecraftAsset);
+    signal = AbortSignal.abort(reason);
+    const error = await t.throwsAsync(source.get(key(), parser), { instanceOf: AssetLoadError });
+    t.is(error?.cause, reason);
+});
 
 test.serial("the public blob factory resolves overlays from a ZIP resource pack", async t => {
     const zip = new ZipWriter(new BlobWriter(), { useWebWorkers: false, useCompressionStream: false });

@@ -1,29 +1,11 @@
 import { BlobReader, BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
-import { ArchiveAssetSource, AssetLoadError, BrowserArchiveProxy, type AssetKey,
-    type MinecraftAsset, type RequestConfig, type ResponseParser } from "minerender";
+import { ArchiveAssetSource, BrowserArchiveProxy } from "minerender";
 import { timeAsync } from "./timing";
 
 export function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
     return new Promise((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not encode the canvas")));
     });
-}
-
-class DirectSource extends ArchiveAssetSource {
-    protected async load<T extends MinecraftAsset>(key: AssetKey, parser: ResponseParser<T>) {
-        const path = this.assetBasePath(key) + key.getFullPath() + key.extension;
-        try {
-            const entry = await this.getEntry(path);
-            if (!entry) return undefined;
-            const blob = await entry.getData();
-            const request: RequestConfig = { url: "" };
-            parser.config(request);
-            const data = request.responseType === "arraybuffer" ? await blob.arrayBuffer() : JSON.parse(await blob.text());
-            return await parser.parse({ data, url: "", status: 200, statusText: "OK", headers: new Headers() });
-        } catch (cause) {
-            throw new AssetLoadError(this, key, path, cause);
-        }
-    }
 }
 
 let archive: Promise<Blob> | undefined;
@@ -47,10 +29,10 @@ async function makePack(ids: readonly string[]) {
     return zip.close();
 }
 
-export async function packSource(ids: readonly string[], reader: "queue" | "direct") {
+export async function packSource(ids: readonly string[]) {
     archive ??= makePack(ids).catch(error => { archive = undefined; throw error; });
     const proxy = new BrowserArchiveProxy(await archive, "image-benchmark-v1");
-    return new (reader === "direct" ? DirectSource : ArchiveAssetSource)({
+    return new ArchiveAssetSource({
         id: proxy.id,
         async getEntries() {
             return (await proxy.getEntries()).map(entry => ({

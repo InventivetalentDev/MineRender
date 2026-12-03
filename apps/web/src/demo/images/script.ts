@@ -9,7 +9,7 @@ const gallery = document.querySelector("#images")!;
 const raw = document.querySelector<HTMLTextAreaElement>("#results")!;
 const buttons = document.querySelectorAll<HTMLButtonElement>("button");
 const defaults: RunOptions = { content: "icons", count: 24, source: "vanilla", cache: "cold", loads: 1,
-    reader: "queue", output: "toDataURL", keepPrograms: false };
+    output: "toDataURL", keepPrograms: false };
 type Result = Awaited<ReturnType<typeof measure>> & { minTotalMs?: number; maxTotalMs?: number };
 const results: Result[] = [];
 let busy = false;
@@ -25,7 +25,7 @@ function show(images: Preview[]) {
 }
 
 function describe(options: RunOptions) {
-    return `${options.count} ${options.content}, ${options.source}, ${options.cache}, ${options.loads} loads, ${options.reader}, ${options.output}, keep programs ${options.keepPrograms ? "on" : "off"}`;
+    return `${options.count} ${options.content}, ${options.source}, ${options.cache}, ${options.loads} loads, ${options.output}, keep programs ${options.keepPrograms ? "on" : "off"}`;
 }
 
 function record(result: Result) {
@@ -41,14 +41,12 @@ function record(result: Result) {
 
 const counts = [24, 200];
 const caches = ["cold", "stored", "memory"] as const;
-const readers = ["queue", "direct"] as const;
 const sets: Record<string, Partial<RunOptions>[]> = {
     split: [...counts.flatMap(count => (["vanilla", "pack"] as const).flatMap(source => caches.map(cache => ({ count, source, cache })))),
         ...(["cold", "memory"] as const).map(cache => ({ content: "tooltips" as const, count: 8, cache }))],
-    reader: counts.flatMap(count => readers.flatMap(reader => [1, 8].map(loads => ({ count, source: "pack", reader, loads })))),
     programs: [false, true].map(keepPrograms => ({ count: 200, cache: "memory", keepPrograms })),
     outputs: outputs.map(output => ({ count: 200, cache: "memory", output })),
-    loads: [1, 4, 8, 16].flatMap(loads => readers.map(reader => ({ count: 200, source: "pack", reader, loads }))),
+    loads: [1, 4, 8, 16].map(loads => ({ count: 200, source: "pack", loads })),
     memory: [{ count: 500 }, { content: "skins", count: 500 }]
 };
 
