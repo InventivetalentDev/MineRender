@@ -638,7 +638,7 @@ export class Renderer implements Disposable {
         return this.captureImageCanvas(trim).toDataURL(mime, quality);
     }
 
-    /** Renders a fresh frame and encodes it as a Blob using the browser canvas encoder. */
+    /** Like {@link toImage}, but encodes the image into a Blob without blocking the page. */
     public async toBlob(trim: boolean = false, mime: string = "image/png", quality?: number): Promise<Blob> {
         const canvas = this.captureImageCanvas(trim);
         return new Promise((resolve, reject) => {

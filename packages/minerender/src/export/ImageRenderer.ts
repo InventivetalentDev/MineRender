@@ -14,7 +14,13 @@ import { isInstancedMesh, isMesh, isOrthographicCamera } from "../util/three";
 import { yieldToEventLoop } from "../util/util";
 
 type WithoutId<T> = T extends SceneObjectDefinition ? Omit<T, "id"> : never;
+/** A scene document object without its `id`. */
 export type ImageObjectDefinition = WithoutId<SceneObjectDefinition>;
+/**
+ * GUI layers, a scene object, or a callback that adds objects to the given scene.
+ * Callback images are not cached. A callback runs again if `Caching.clear()` is called before its image is done.
+ * ImageRenderer disposes the callback's result and every MineRender object in the scene after drawing.
+ */
 export type ImageContent = readonly GuiLayer[] | ImageObjectDefinition | ((scene: MineRenderScene) => Promise<Disposable | void>);
 
 export interface ImageOptions {
@@ -54,8 +60,12 @@ function isLayers(content: ImageContent): content is readonly GuiLayer[] {
     return Array.isArray(content);
 }
 
-/** Renders still PNGs through one orthographic renderer. */
+/**
+ * Renders still PNGs of items, GUIs, blocks, entities and skins through one orthographic renderer.
+ * Equal requests share one image. Up to 500 finished images are reused until `Caching.clear()` is called.
+ */
 export class ImageRenderer implements Disposable {
+    /** Settings that a supplied renderer needs. */
     public static readonly RENDERER_OPTIONS = {
         camera: { type: "orthographic" }, render: { autoResize: false }, composer: { enabled: false }
     } as const;
@@ -107,7 +117,7 @@ export class ImageRenderer implements Disposable {
         if (entry && "image" in entry && entry.generation === Caching.generation) {
             this.entries.delete(key!);
             this.entries.set(key!, entry);
-            return abortable(Promise.resolve(entry.image), signal);
+            return entry.image;
         }
         let job: Job;
         if (entry && "result" in entry) {
@@ -134,6 +144,7 @@ export class ImageRenderer implements Disposable {
         }
     }
 
+    /** Rejects pending images. A supplied renderer stays usable. */
     public dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
@@ -229,14 +240,18 @@ export class ImageRenderer implements Disposable {
     }
 
     private capture(scene: MineRenderScene, options: Job["options"]): { blob: Promise<Blob>; width: number; height: number } {
-        const [width, height] = this.fit(scene, options);
         const { renderer } = this.renderer;
+        const checkContext = () => {
+            if (renderer.getContext().isContextLost()) throw new Error("WebGL context lost during image capture");
+        };
+        checkContext();
+        const [width, height] = this.fit(scene, options);
         let blob: Promise<Blob>;
         try {
             this.renderer.scene.add(scene);
             blob = this.renderer.toBlob();
             void blob.catch(() => {}); // The encoder may finish after a lost context or a cleanup failure.
-            if (renderer.getContext().isContextLost()) throw new Error("WebGL context lost during image capture");
+            checkContext();
         } finally {
             scene.removeFromParent();
         }

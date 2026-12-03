@@ -25,10 +25,9 @@ function fixture(t: ExecutionContext) {
     const resizes: number[][] = [], draws: { scratch: MineRenderScene; frustum: number[]; position: number[] }[] = [];
     const settings = { lost: false, limited: false, disposals: 0, encode: async () => png() };
     const context = { drawingBufferWidth: 1, drawingBufferHeight: 1, isContextLost: () => settings.lost };
-    const program = { usedTimes: 1 };
     const target = {
         scene, camera, controls: undefined,
-        renderer: { getPixelRatio: () => 1, getContext: () => context, info: { programs: [program] } },
+        renderer: { getPixelRatio: () => 1, getContext: () => context, properties: { get: () => ({}) } },
         resize(width: number, height: number) {
             resizes.push([width, height]);
             if (settings.limited) return;
@@ -46,7 +45,7 @@ function fixture(t: ExecutionContext) {
     };
     const images = new ImageRenderer(target as unknown as Renderer);
     t.teardown(() => images.dispose());
-    return { images, target, settings, resizes, draws, program };
+    return { images, target, settings, resizes, draws };
 }
 
 function stubGui(t: ExecutionContext, before: (layers: Parameters<MineRenderScene["addGui"]>[0]) => void | Promise<void>) {
@@ -243,10 +242,13 @@ for (const fails of [false, true]) {
     });
 }
 
-test("context loss rejects even if encoding also fails and leaves the image uncached", async t => {
+test("a context lost before or during the draw rejects and leaves the image uncached", async t => {
     const { images, settings, draws } = fixture(t);
     settings.lost = true;
-    settings.encode = async () => { throw new Error("encoder failed"); };
+    await t.throwsAsync(images.render(slot(), size), { message: /context lost/ });
+    t.is(draws.length, 0);
+    settings.lost = false;
+    settings.encode = async () => { settings.lost = true; throw new Error("encoder failed"); };
     await t.throwsAsync(images.render(slot(), size), { message: /context lost/ });
     settings.lost = false;
     settings.encode = async () => png();
@@ -255,7 +257,7 @@ test("context loss rejects even if encoding also fails and leaves the image unca
 });
 
 test("each draw gets its own task and detaches and disposes content before encoding completes", async t => {
-    const { images, target, settings, draws, program } = fixture(t);
+    const { images, target, settings, draws } = fixture(t);
     const blob = gate<Blob>(), secondDraw = gate();
     const events: string[] = [];
     const content = async () => ({ dispose: () => { events.push("dispose"); } });
@@ -273,7 +275,6 @@ test("each draw gets its own task and detaches and disposes content before encod
     t.deepEqual(events, ["draw", "dispose", "task", "draw", "dispose"]);
     t.true(draws.every(({ scratch }) => !scratch.parent && scratch.children.length === 0));
     t.is(target.scene.children.length, 0);
-    t.is(program.usedTimes, 2);
     blob.release(png());
     await Promise.all(results);
 });

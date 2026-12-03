@@ -113,7 +113,8 @@ const tooltip = await images.render(layers, { scale: 4, priority: 10 });
 
 - Asset sources, the version, and asset caches belong to the page. Call `Caching.clear()` after a change. Pending images reload and older results are dropped.
 - Animated textures and glint are captured at draw time. A cached image retains that frame.
-- Callbacks render on each request. The app creates and revokes object URLs and calls `images.dispose()` when it finishes with the renderer.
+- Callback images are not cached. A callback runs again if the caches are cleared before its image is done.
+- The app creates and revokes object URLs and calls `images.dispose()` when it finishes with the renderer.
 - Images are orthographic PNGs.
 
 ## Video export

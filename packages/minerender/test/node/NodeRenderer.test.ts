@@ -96,6 +96,27 @@ test.serial("ImageRenderer captures native PNG pixels at two sizes and crops to 
     await t.throwsAsync(target.toBlob(false, "image/jpeg"), { message: /only image\/png/ });
 });
 
+test.serial("ImageRenderer reuses shader programs after their materials are disposed", async t => {
+    const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+    const images = new ImageRenderer(target);
+    t.teardown(() => { images.dispose(); target.dispose(); });
+    const draw = (color: string) => images.render(async scene => {
+        const geometry = new PlaneGeometry(1, 1), material = new ShaderMaterial({
+            vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+            fragmentShader: `void main() { gl_FragColor = vec4(${color}, 1.0); }`
+        });
+        scene.add(new Mesh(geometry, material));
+        return { dispose() { geometry.dispose(); material.dispose(); } };
+    }, { size: [2, 2], direction: [0, 0, 1] });
+    await draw("1.0, 0.0, 0.0");
+    const [program] = target.renderer.info.programs!;
+    await draw("1.0, 0.0, 0.0");
+    t.deepEqual(target.renderer.info.programs, [program]);
+    const other = decode(new Uint8Array(await (await draw("0.0, 1.0, 0.0")).blob.arrayBuffer()));
+    t.deepEqual(pixel(other, 1, 1), [0, 255, 0, 255]);
+    t.is(target.renderer.info.programs!.length, 2);
+});
+
 test.serial("native capture preserves texture orientation, sRGB and straight alpha without a DOM or animation callbacks", async t => {
     t.is(typeof document, "undefined");
     t.is(typeof window, "undefined");

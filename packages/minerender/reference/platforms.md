@@ -87,7 +87,7 @@ try {
 
 `renderToBuffer({ trim })` draws a fresh frame and returns a PNG `Buffer` with straight alpha. Trimming keeps every pixel with nonzero alpha; an empty image becomes one transparent pixel. `renderOnce()` draws without encoding. Neither method invokes `onFrame` callbacks or advances entity animation time. Set the entity animation time before capturing each frame.
 
-Node renderers disable stats, automatic window resizing, and controls. Explicitly enabling them throws. Draw with `renderOnce()`, or capture with `renderToBuffer()` or `toBlob()`. `start()` and `toImage()` throw. `dispose()` destroys factory-owned native contexts. `shutdown()` ends shared library services. Call it only after all MineRender work is finished.
+Node renderers disable stats, automatic window resizing, and controls; explicitly enabling them throws. `start()` and `toImage()` are unsupported: use `renderOnce()`, `renderToBuffer()`, or `toBlob()`. `dispose()` destroys factory-owned native contexts. `shutdown()` ends shared library services; call it only after all MineRender work is finished.
 
 ### Render still images in Node.js
 
@@ -128,7 +128,7 @@ Use the environment that supports the operation:
 | Video export | `Renderer.toVideo()` requires canvas `captureStream()` and `MediaRecorder`; formats depend on the browser | Requires a browser environment |
 | World section meshing | Geometry builds in a Web Worker loaded from beside the ESM module or from `registerBrowserEnv({ sectionWorker })`; otherwise it builds synchronously | Synchronous |
 
-`Renderer.toImage()` returns a data URL from its browser canvas. `NodeRenderer.renderToBuffer()` returns PNG bytes. Both entries offer `toBlob()`, which supports PNG only in Node. DOM controls, displays, and glTF/GLB export require a browser.
+`Renderer.toImage()` returns a data URL from its browser canvas. `NodeRenderer.renderToBuffer()` returns PNG bytes. `toBlob()` works in both and writes only PNG in Node. DOM controls, displays, and glTF/GLB export remain browser-only; importing the Node build does not supply those browser APIs.
 
 ## Environment providers
 
