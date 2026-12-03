@@ -92,7 +92,8 @@ body.playground-index { overflow: auto; height: auto; min-height: 100%; backgrou
 .playground-features img { aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 14px; }
 .playground-features h2, .playground-features span { padding: 0 20px; }
 .playground-index section { margin-top: 48px; }
-.playground-heading { display: block; padding: 14px 20px; }
+.playground-heading { display: block; padding: 14px 56px 14px 20px; position: relative; }
+.playground-heading::after { content: ""; position: absolute; right: 20px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239bdca4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10h14M11 4l6 6-6 6'/%3E%3C/svg%3E"); }
 .playground-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 12px; margin-top: 12px; }
 .playground-presets img { aspect-ratio: 1; object-fit: contain; padding: 12px; }
 .playground-presets span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.4; text-align: center; }
