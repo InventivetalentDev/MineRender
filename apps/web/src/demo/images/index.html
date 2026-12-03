@@ -12,6 +12,7 @@
         .results { overflow-x: auto; }
         th, td { padding: 4px 8px; white-space: nowrap; text-align: left; }
         #images img { max-width: 100%; }
+        #images figure { margin: 0; }
         textarea { box-sizing: border-box; width: 100%; }
     </style>
 </head>
@@ -21,6 +22,7 @@
         <h1>Image benchmark</h1>
         <p>Cache settings leave the browser’s HTTP cache in place.</p>
         <form id="image-benchmark">
+            <label>Method <select name="method"><option>manual</option><option>ImageRenderer</option></select></label>
             <label>Content <select name="content"><option>icons</option><option>tooltips</option><option>skins</option></select></label>
             <label>Count <input name="count" type="number" min="1" value="24" required></label>
             <label>Source <select name="source"><option>vanilla</option><option>pack</option></select></label>
@@ -34,7 +36,9 @@
             <button type="button" data-set="split">Split</button>
             <button type="button" data-set="programs">Programs</button><button type="button" data-set="outputs">Outputs</button>
             <button type="button" data-set="loads">Loads</button><button type="button" data-set="memory">Memory</button>
+            <button type="button" data-set="methods">Methods</button>
             <button type="button" id="verify">Check outputs</button>
+            <button type="button" id="examples">Examples</button>
         </p>
         <p id="status" role="status">Ready.</p>
         <p id="summary" role="status"></p>

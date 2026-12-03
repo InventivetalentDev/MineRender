@@ -75,6 +75,47 @@ For continuous animation, use `renderer.onFrame(...)`. Its synchronous callback 
 
 `renderer.toImage()` renders a fresh frame even while stopped. It does not call `onFrame` callbacks, so update the pose first when exporting a specific animation frame.
 
+## Still images
+
+Use `ImageRenderer` to fill an inventory grid or gallery with PNGs from one renderer. Pass GUI layers, a scene object definition without an `id`, or an async callback that adds objects to a scene. Supply the pixel `size`, the `scale` in pixels per scene unit, or both.
+
+Use the same frame for each inventory slot to keep the items at the same scale. Abort the request if the slot is removed before it loads.
+
+```ts
+import { GuiHelper, ImageRenderer } from "minerender";
+
+const images = new ImageRenderer();
+const controller = new AbortController();
+let url: string | undefined;
+const pending = images.render([{ item: "minecraft:item/diamond", size: [16, 16] }], {
+    size: [96, 96],
+    frame: [-2, -2, 20, 20],
+    signal: controller.signal
+});
+function releaseSlot() {
+    controller.abort();
+    if (url) URL.revokeObjectURL(url);
+}
+
+const { blob } = await pending;
+if (!controller.signal.aborted) {
+    url = URL.createObjectURL(blob);
+    slot.src = url;
+}
+```
+
+Set `scale` on its own for a tooltip that grows with its contents. A higher `priority` moves the tooltip ahead of lower-priority requests waiting to load.
+
+```ts
+const layers = await GuiHelper.tooltip(["Diamond"]);
+const tooltip = await images.render(layers, { scale: 4, priority: 10 });
+```
+
+- Asset sources, the version, and asset caches belong to the page. Call `Caching.clear()` after a change. Pending images reload and older results are dropped.
+- Animated textures and glint are captured at draw time. A cached image retains that frame.
+- Callbacks render on each request. The app creates and revokes object URLs and calls `images.dispose()` when it finishes with the renderer.
+- Images are orthographic PNGs.
+
 ## Video export
 
 Call `renderer.toVideo({ duration: 5, fps: 30 })` to record five seconds of the current scene, including running animations and camera movements. It returns a silent video `Blob`. The browser selects a supported WebM or MP4 encoder; use `blob.type` to choose the file extension. Set `mimeType` to request a specific supported format, or `videoBitsPerSecond` to request an encoding bitrate.

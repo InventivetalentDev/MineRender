@@ -117,7 +117,7 @@ test("browser bundles register their environment provider", async t => {
 
 test("renderer and skin static imports exclude non-skin modules and dependencies", t => {
     const root = resolve(import.meta.dirname, "../dist/browser/esm");
-    const pending = ["renderer/Renderer.mjs", "skin/scene/SkinObject.mjs"].map(file => resolve(root, file));
+    const pending = ["renderer/Renderer.mjs", "skin/scene/SkinObject.mjs", "export/ImageRenderer.mjs"].map(file => resolve(root, file));
     const visited = new Set(), bare = new Set();
     function walk() {
         while (pending.length) {

@@ -176,6 +176,12 @@ export class NodeRenderer extends Renderer {
         throw new Error("NodeRenderer does not export canvas data URLs; use renderToBuffer()");
     }
 
+    /** Renders a fresh frame and returns a PNG Blob. */
+    public override async toBlob(trim: boolean = false, mime: string = "image/png"): Promise<Blob> {
+        if (mime !== "image/png") throw new Error("NodeRenderer.toBlob supports only image/png");
+        return new Blob([await this.renderToBuffer({ trim })], { type: "image/png" });
+    }
+
     /** Releases renderer resources and destroys contexts created by {@link create}. */
     public override dispose(): void {
         this.nodeDisposed = true;

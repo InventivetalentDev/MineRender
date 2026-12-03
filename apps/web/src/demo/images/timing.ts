@@ -58,7 +58,10 @@ function measureAsync<F extends (...args: any[]) => Promise<unknown>>(method: F,
     } as F;
 }
 
-export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+let timingInstalled = false;
+export function installTiming() {
+    if (timingInstalled) return;
+    timingInstalled = true;
     BrowserCache.prototype.get = measureAsync(BrowserCache.prototype.get, "storedReads");
     BrowserCache.prototype.put = measureAsync(BrowserCache.prototype.put, "storedWrites");
     ImageLoader.infoToCanvasData = measureAsync(ImageLoader.infoToCanvasData, "imageDecode");
@@ -116,6 +119,9 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
             return response;
         });
     };
+}
+
+export function installGLTiming(gl: WebGLRenderingContext | WebGL2RenderingContext) {
     for (const name of ["compileShader", "linkProgram", "getProgramParameter", "getProgramInfoLog",
         "getShaderParameter", "getShaderInfoLog"] as const) {
         const original = gl[name] as (...args: unknown[]) => unknown;
