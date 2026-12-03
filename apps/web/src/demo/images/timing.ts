@@ -93,10 +93,7 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
             queue.push(entry);
             sample.pending.set(url, queue);
             return original.call(this, request).finally(() => {
-                if (entry.fetched !== undefined) {
-                    if (url.startsWith("blob:")) sample.add("blobFetch", entry.fetched);
-                    if (/^https?:/.test(url)) sample.add("network", entry.fetched);
-                }
+                if (entry.fetched !== undefined && url.startsWith("blob:")) sample.add("blobFetch", entry.fetched);
                 queue.splice(queue.indexOf(entry), 1);
                 if (!queue.length) sample.pending.delete(url);
             });
@@ -114,10 +111,17 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
         }
         if (!/^https?:/.test(input.url)) return fetch.call(this, input, init);
         sample.requests.http++;
+        // Each attempt ends with its response body, so waits between retries don't count.
+        const start = performance.now(), end = () => sample.add("network", start);
         return fetch.call(this, input, init).then(response => {
             if (active === sample && response.status === 404) sample.requests.http404++;
+            if (!response.ok) end();
+            else for (const name of ["json", "arrayBuffer"] as const) {
+                const read = response[name];
+                Object.assign(response, { [name]: () => read.call(response).finally(end) });
+            }
             return response;
-        });
+        }, error => { end(); throw error; });
     };
     for (const name of ["compileShader", "linkProgram", "getProgramParameter", "getProgramInfoLog",
         "getShaderParameter", "getShaderInfoLog"] as const) {

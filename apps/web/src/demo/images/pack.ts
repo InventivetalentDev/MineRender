@@ -26,7 +26,7 @@ class DirectSource extends ArchiveAssetSource {
     }
 }
 
-let archive: Promise<Blob>;
+let archive: Promise<Blob> | undefined;
 async function makePack(ids: readonly string[]) {
     const zip = new ZipWriter(new BlobWriter());
     const json = (path: string, value: unknown) => zip.add(path, new TextReader(JSON.stringify(value)));
@@ -48,7 +48,8 @@ async function makePack(ids: readonly string[]) {
 }
 
 export async function packSource(ids: readonly string[], reader: "queue" | "direct") {
-    const proxy = new BrowserArchiveProxy(await (archive ??= makePack(ids)), "image-benchmark-v1");
+    archive ??= makePack(ids).catch(error => { archive = undefined; throw error; });
+    const proxy = new BrowserArchiveProxy(await archive, "image-benchmark-v1");
     return new (reader === "direct" ? DirectSource : ArchiveAssetSource)({
         id: proxy.id,
         async getEntries() {
