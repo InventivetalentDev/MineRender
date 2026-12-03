@@ -3,7 +3,7 @@
 A TypeScript library for interactive Minecraft skins, models, blocks, entities, GUIs, and worlds.
 V2 is in beta. See the [roadmap](https://github.com/InventivetalentDev/MineRender/blob/main/ROADMAP.md) for feature parity and remaining work.
 
-Live examples and usage docs: [beta.minerender.org](https://beta.minerender.org/). API reference: [docs.minerender.org](https://docs.minerender.org/).
+Live examples and usage docs: [minerender.org](https://minerender.org/). API reference: [docs.minerender.org](https://docs.minerender.org/).
 
 Install the beta package with its three.js peer:
 
