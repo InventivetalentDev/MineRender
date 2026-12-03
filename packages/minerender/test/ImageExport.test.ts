@@ -12,6 +12,7 @@ function canvasFixture(width: number, height: number, onRead = () => {}) {
     const canvas = {
         width, height, clientWidth: width / 2, clientHeight: height / 2,
         pixels: new Uint8ClampedArray(width * height * 4),
+        encodeNull: false,
         getContext: () => ({
             drawImage(source: typeof canvas) { canvas.pixels.set(source.pixels); },
             getImageData(x: number, y: number, width: number, height: number) {
@@ -28,6 +29,10 @@ function canvasFixture(width: number, height: number, onRead = () => {}) {
             onRead();
             return JSON.stringify({ mime, quality, width: canvas.width, height: canvas.height,
                 pixels: Array.from(canvas.pixels.subarray(0, canvas.width * canvas.height * 4)) });
+        },
+        toBlob(callback: (blob: Blob | null) => void, mime: string, quality?: number) {
+            const image = canvas.toDataURL(mime, quality);
+            queueMicrotask(() => callback(canvas.encodeNull ? null : new Blob([image], { type: mime })));
         }
     };
     return canvas;
@@ -131,4 +136,27 @@ test.serial("trimming an empty or zero-sized image returns one transparent pixel
         const image = JSON.parse(renderer.toImage(true));
         t.deepEqual([image.width, image.height, ...image.pixels], [1, 1, 0, 0, 0, 0]);
     }
+});
+
+test.serial("toBlob draws and reads in the same task and passes encoding options", async t => {
+    const { renderer, canvas } = fixture(t);
+    renderer.stop();
+    renderer.onFrame(() => renderer.events.push("frame"));
+    renderer.events.length = 0;
+    const pending = renderer.toBlob(false, "image/jpeg", 0.6);
+    t.deepEqual(renderer.events, ["direct", "read"]);
+    const full = await pending;
+    t.is(full.type, "image/jpeg");
+    t.like(JSON.parse(await full.text()), { mime: "image/jpeg", quality: 0.6, width: 8, height: 6 });
+
+    canvas.pixels.set([5, 6, 7, 255], 4 * (2 * canvas.width + 3));
+    const cropped = await renderer.toBlob(true, "image/webp", 0.8);
+    t.deepEqual(JSON.parse(await cropped.text()), { mime: "image/webp", quality: 0.8, width: 1, height: 1,
+        pixels: [5, 6, 7, 255] });
+    t.false(renderer.events.includes("frame"));
+
+    canvas.encodeNull = true;
+    await t.throwsAsync(renderer.toBlob(), { message: "Canvas failed to encode an image" });
+    renderer["_disposed"] = true;
+    await t.throwsAsync(renderer.toBlob(), { message: "Cannot export an image from a disposed renderer" });
 });

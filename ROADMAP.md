@@ -39,7 +39,7 @@ Details and remaining work for each row are in the [continuation plan](#continua
 | Structure (.nbt) loading | via ModelConverter | Bounded placement, block entities, opt-in saved mobs | partial | high |
 | Legacy .schematic | incl. AddBlocks nibbles | IDs, metadata, AddBlocks, custom mappings, lenient mode | complete | — |
 | Combined multi-renderer scene | CombinedRender wrapper | Superseded: one scene hosts all types | complete | — |
-| Screenshots, video & 3D export | toImage, toObj/toGLTF/toPLY | Trimmed captures, browser video, OBJ/PLY, textured glTF | complete | — |
+| Screenshots, video & 3D export | toImage, toObj/toGLTF/toPLY | Trimmed captures, queued PNG stills in browser and Node, browser video, OBJ/PLY, textured glTF | complete | — |
 | Asset loading & resource packs | swappable assetRoot | Ordered sources, ZIP overlays, version selection | partial | high |
 | Per-frame animation API | `<type>Render` CustomEvents | `onFrame` with time/delta, FPS limit, pause | complete | — |
 | Scene documents & editor | n/a | Versioned scene JSON and a browser editor | complete | — |

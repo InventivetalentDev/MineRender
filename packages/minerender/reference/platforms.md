@@ -87,7 +87,24 @@ try {
 
 `renderToBuffer({ trim })` draws a fresh frame and returns a PNG `Buffer` with straight alpha. Trimming keeps every pixel with nonzero alpha; an empty image becomes one transparent pixel. `renderOnce()` draws without encoding. Neither method invokes `onFrame` callbacks or advances entity animation time. Set the entity animation time before capturing each frame.
 
-Node renderers disable stats, automatic window resizing, and controls; explicitly enabling them throws. `start()` and `toImage()` are unsupported: use `renderOnce()` or `renderToBuffer()`. `dispose()` destroys factory-owned native contexts. `shutdown()` ends shared library services; call it only after all MineRender work is finished.
+Node renderers disable stats, automatic window resizing, and controls; explicitly enabling them throws. `start()` and `toImage()` are unsupported: use `renderOnce()`, `renderToBuffer()`, or `toBlob()`. `dispose()` destroys factory-owned native contexts. `shutdown()` ends shared library services; call it only after all MineRender work is finished.
+
+### Render still images in Node.js
+
+Supply a `NodeRenderer` to `ImageRenderer`. When you finish, dispose the `ImageRenderer` first: it frees the shaders that it keeps for later images, which a disposed renderer can no longer do. ZIP resource packs require the browser entry.
+
+```ts
+import { ImageRenderer, NodeRenderer } from "minerender/node";
+
+const renderer = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+const images = new ImageRenderer(renderer);
+try {
+    const { blob, width, height } = await images.render({ type: "block", asset: "minecraft:stone" }, { size: [96, 96] });
+} finally {
+    images.dispose();
+    renderer.dispose();
+}
+```
 
 ### Supply a WebGL 2 context
 
@@ -103,14 +120,15 @@ Use the environment that supports the operation:
 | --- | --- | --- |
 | Asset fetching, model processing, and NBT parsing | Supported | Supported with the Node entry |
 | Image decoding and 2D texture preparation | Browser canvas and images | Native `canvas` |
-| Single-frame rendering and PNG export | `Renderer.renderOnce()` and `toImage()` | `NodeRenderer.renderOnce()` and `renderToBuffer()` |
+| Single-frame rendering and PNG export | `Renderer.renderOnce()`, `toImage()`, and `toBlob()` | `NodeRenderer.renderOnce()`, `renderToBuffer()`, and `toBlob()` |
+| Still images from GUI layers, definitions, or callbacks | `new ImageRenderer()` | `new ImageRenderer(nodeRenderer)` |
 | Interactive `Renderer`, controls, inspector, and DOM displays | Supported | Requires a browser environment; the Node provider does not supply one |
 | ZIP resource packs | [BrowserArchiveProxy](/api/index/classes/BrowserArchiveProxy) | No Node-specific archive proxy is provided |
 | glTF and GLB export | Supported through [SceneExporter](/api/index/classes/SceneExporter) | Requires browser canvas and `FileReader` |
 | Video export | `Renderer.toVideo()` requires canvas `captureStream()` and `MediaRecorder`; formats depend on the browser | Requires a browser environment |
 | World section meshing | Geometry builds in a Web Worker loaded from beside the ESM module or from `registerBrowserEnv({ sectionWorker })`; otherwise it builds synchronously | Synchronous |
 
-`Renderer.toImage()` returns a data URL from its browser canvas. `NodeRenderer.renderToBuffer()` returns PNG bytes. DOM controls, displays, and glTF/GLB export remain browser-only; importing the Node build does not supply those browser APIs.
+`Renderer.toImage()` returns a data URL from its browser canvas. `NodeRenderer.renderToBuffer()` returns PNG bytes. `toBlob()` works in both and writes only PNG in Node. DOM controls, displays, and glTF/GLB export remain browser-only; importing the Node build does not supply those browser APIs.
 
 ## Environment providers
 

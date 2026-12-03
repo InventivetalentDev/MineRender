@@ -635,11 +635,25 @@ export class Renderer implements Disposable {
      * MIME type support and lossy quality (0–1) follow the canvas encoder.
      */
     public toImage(trim: boolean = false, mime: string = "image/png", quality?: number): string {
+        return this.captureImageCanvas(trim).toDataURL(mime, quality);
+    }
+
+    /** Like {@link toImage}, but returns the image as a Blob. */
+    public async toBlob(trim: boolean = false, mime: string = "image/png", quality?: number): Promise<Blob> {
+        const canvas = this.captureImageCanvas(trim);
+        return new Promise((resolve, reject) => {
+            canvas.toBlob(blob => {
+                if (blob) resolve(blob);
+                else reject(new Error("Canvas failed to encode an image"));
+            }, mime, quality);
+        });
+    }
+
+    private captureImageCanvas(trim: boolean): HTMLCanvasElement {
         if (this._disposed) throw new Error("Cannot export an image from a disposed renderer");
         // Read the drawing buffer in the same task as the draw, before WebGL can clear it.
         this.renderOnce();
-        const canvas = trim ? trimCanvas(this.renderer.domElement) : this.renderer.domElement;
-        return (canvas as HTMLCanvasElement).toDataURL(mime, quality);
+        return (trim ? trimCanvas(this.renderer.domElement) : this.renderer.domElement) as HTMLCanvasElement;
     }
 
     /**

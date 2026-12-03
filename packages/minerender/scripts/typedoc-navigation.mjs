@@ -8,7 +8,7 @@ const sections = [
     {
         id: "rendering", title: "Rendering & scenes",
         match: /^(renderer\/|export\/|instance\/|inspector\/|three\/OrbitControls|SceneStats\.ts|Ticker\.ts|AnimatorFunction\.ts|Transformable\.ts)/,
-        primary: ["Renderer", "RendererOptions", "MineRenderScene", "SceneObject", "SceneExporter"],
+        primary: ["Renderer", "RendererOptions", "MineRenderScene", "SceneObject", "ImageRenderer", "SceneExporter"],
         description: "Create and control a scene, manage object transforms, animate frames, and export the result."
     },
     {

@@ -1,11 +1,13 @@
-import { AssetLoader, BlockStates, Caching, GuiHelper, Models, ModelTextures, Renderer, shutdown,
-    type GuiText, type SceneObject } from "minerender";
+import { AssetLoader, BlockStates, Caching, GuiHelper, ImageRenderer, Models, ModelTextures, Renderer, shutdown,
+    type GuiLayer, type GuiText, type ImageContent, type ImageOptions, type SceneObject } from "minerender";
 import { Group, OrthographicCamera, Vector2 } from "three";
 import { canvasBlob, packSource } from "./pack";
-import { installTiming, time, Timing } from "./timing";
+import { installGLTiming, installTiming, time, Timing } from "./timing";
 
 export const outputs = ["toDataURL", "toBlob", "canvas", "imageBitmap"] as const;
+export const methods = ["manual", "ImageRenderer"] as const;
 export interface RunOptions {
+    method: typeof methods[number];
     content: "icons" | "tooltips" | "skins";
     count: number;
     source: "vanilla" | "pack";
@@ -29,11 +31,26 @@ type Failure = { id: string; message: string };
 export type Preview = { id: string; url: string };
 type Inspect = (id: string, pixels: ImageData) => void;
 
-let renderer: Renderer | undefined;
+const renderers: Partial<Record<RunOptions["method"], Renderer>> = {};
 let itemList: Promise<string[]> | undefined;
 const listedItems = () => itemList ??= Models.getItemList().then(files =>
     [...new Set(files.map(file => file.replace(/\.json$/, "")))].filter(id => id !== "_list" && !icons.includes(id)).sort())
     .catch(error => { itemList = undefined; throw error; });
+
+function getRenderer(method: RunOptions["method"]) {
+    let renderer = renderers[method];
+    if (!renderer) {
+        renderer = new Renderer({ ...ImageRenderer.RENDERER_OPTIONS,
+            render: { ...ImageRenderer.RENDERER_OPTIONS.render, antialias: false, pixelRatio: 1 } });
+        installTiming();
+        installGLTiming(renderer.renderer.getContext());
+        renderers[method] = renderer;
+    }
+    return renderer;
+}
+
+const iconLayers = (id: string): GuiLayer[] => [{ item: `minecraft:item/${id}`, size: [16, 16] }];
+const tooltipLayers = (index: number) => GuiHelper.tooltip(tooltips[index % tooltips.length], { maxWidth: 130 });
 
 function canvas(width: number, height: number) {
     const element = document.createElement("canvas");
@@ -68,9 +85,9 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
     const { scene } = renderer, camera = renderer.camera as OrthographicCamera;
     const captured: Output[] = [], failed: Failure[] = [], pending: Promise<void>[] = [];
     let next = 0, first = Infinity, kept: SceneObject | undefined;
-    function finish(index: number, output: Output, encoding: number) {
+    function finish(index: number, output: Output, encoding?: number) {
         const end = performance.now();
-        timing?.add("encode", encoding, end);
+        if (encoding !== undefined) timing?.add("encode", encoding, end);
         first = Math.min(first, end);
         captured[index] = output;
     }
@@ -87,8 +104,7 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
                     object = await scene.addSkin(skins[index], {}, holder);
                     height = 96; x = 0; y = 16; zoom = 2.5;
                 } else {
-                    const gui = await scene.addGui(options.content === "icons" ? [{ item: `minecraft:item/${ids[index]}`, size: [16, 16] }]
-                        : await GuiHelper.tooltip(tooltips[index % tooltips.length], { maxWidth: 130 }), {}, holder);
+                    const gui = await scene.addGui(options.content === "icons" ? iconLayers(ids[index]) : await tooltipLayers(index), {}, holder);
                     object = gui;
                     if (options.content === "tooltips") {
                         const size = gui.bounds.getSize(new Vector2()), center = gui.bounds.getCenter(new Vector2());
@@ -96,10 +112,10 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
                         x = center.x; y = -center.y;
                     }
                 }
-                renderer.resize(width, height);
+                renderer.resize(width * 2, height * 2);
                 camera.position.set(x, y, 100);
                 camera.lookAt(x, y, 0);
-                camera.zoom = zoom;
+                camera.zoom = zoom * 2;
                 camera.updateProjectionMatrix();
                 scene.add(holder);
                 time("draw", () => renderer.renderOnce());
@@ -119,8 +135,29 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
     }
 
     const start = performance.now();
-    await Promise.all(Array.from({ length: Math.min(options.loads, ids.length) }, load));
-    await Promise.all(pending);
+    if (options.method === "ImageRenderer") {
+        const images = new ImageRenderer(renderer);
+        try {
+            await Promise.all(ids.map(async (id, index) => {
+                try {
+                    const image = options.content === "skins"
+                        ? await images.render(scene => scene.addSkin(skins[index]),
+                            { size: [96, 192], frame: [-9.6, -35.2, 19.2, 38.4], direction: [0, 0, 1] })
+                        : options.content === "icons"
+                            ? await images.render(iconLayers(id), { size: [96, 96], frame: [-2, -2, 20, 20] })
+                            : await images.render(await tooltipLayers(index), { scale: 4 });
+                    finish(index, image.blob);
+                } catch (error) {
+                    fail(index, error);
+                }
+            }));
+        } finally {
+            images.dispose();
+        }
+    } else {
+        await Promise.all(Array.from({ length: Math.min(options.loads, ids.length) }, load));
+        await Promise.all(pending);
+    }
     const end = performance.now();
     const programs = renderer.renderer.info.programs?.length ?? 0;
     kept?.dispose();
@@ -140,14 +177,11 @@ function clearAssets() {
 }
 
 export async function run(options: RunOptions, show: (previews: Preview[]) => void, inspect?: Inspect) {
-    if (![options.count, options.loads].every(value => Number.isSafeInteger(value) && value > 0)) {
+    const loads = options.method === "ImageRenderer" ? 8 : options.loads;
+    if (![options.count, loads].every(value => Number.isSafeInteger(value) && value > 0)) {
         throw new Error("Count and concurrent loads must be positive integers");
     }
-    if (!renderer) {
-        renderer = new Renderer({ camera: { type: "orthographic" }, render: { autoResize: false, antialias: false, pixelRatio: 2 },
-            composer: { enabled: false }, controls: { enabled: false } });
-        installTiming(renderer.renderer.getContext());
-    }
+    const renderer = getRenderer(options.method);
     const extra = options.count - icons.length;
     const list = options.source === "pack" || (options.content === "icons" && extra > 0) ? await listedItems() : [];
     if (options.content === "icons" && extra > list.length) throw new Error(`Only ${icons.length + list.length} icons are available`);
@@ -172,7 +206,7 @@ export async function run(options: RunOptions, show: (previews: Preview[]) => vo
         before = memory(renderer);
         if (PerformanceObserver.supportedEntryTypes.includes("longtask")) observer.observe({ type: "longtask" });
         await new Promise(resolve => setTimeout(resolve, 0));
-        timing = new Timing(options.loads);
+        timing = new Timing(loads);
         measurement = await pass(renderer, options, ids, skins, timing).finally(() => timing.stop());
         await new Promise(resolve => setTimeout(resolve, 0));
         longTasks.push(...observer.takeRecords());
@@ -216,15 +250,18 @@ export async function run(options: RunOptions, show: (previews: Preview[]) => vo
     const durations = longTasks.filter(entry => entry.startTime < end && entry.startTime + entry.duration > start).map(entry => entry.duration);
     return { options, totalMs, firstImageMs, longTasks: { count: durations.length, longestMs: Math.max(0, ...durations) },
         stages: timing.summarize(), requests: timing.requests, programsLinked: timing.programsLinked, programs, failed, blank,
-        bytes: options.output === "toDataURL" || options.output === "toBlob" ? bytes : undefined, memory: { before, after, afterClear } };
+        bytes: options.method === "ImageRenderer" || options.output === "toDataURL" || options.output === "toBlob" ? bytes : undefined,
+        memory: { before, after, afterClear } };
 }
 
 export async function verify(execute: (options: RunOptions, inspect: Inspect) => ReturnType<typeof run>) {
     const reference = new Map<string, ImageData>(), failed: (Failure & { output: string })[] = [];
     const blank: { id: string; output: string }[] = [], mismatches: typeof blank = [];
-    for (const output of outputs) {
+    for (const output of [...outputs, "ImageRenderer"] as const) {
+        const method = output === "ImageRenderer" ? output : "manual";
         const result = await execute({ content: "icons", count: icons.length, source: "vanilla", cache: "cold",
-            loads: output === "toDataURL" ? 1 : 8, output, keepPrograms: false }, (id, pixels) => {
+            loads: output === "toDataURL" ? 1 : 8, method, output: output === "ImageRenderer" ? "toDataURL" : output,
+            keepPrograms: false }, (id, pixels) => {
             if (output === "toDataURL") {
                 reference.set(id, pixels);
                 return;
@@ -239,8 +276,32 @@ export async function verify(execute: (options: RunOptions, inspect: Inspect) =>
     return { failed, blank, mismatches };
 }
 
+export async function examples(): Promise<Preview[]> {
+    const tooltip = await GuiHelper.tooltip(tooltips[1], { maxWidth: 130 });
+    const samples: [string, ImageContent, ImageOptions][] = [
+        ["Tooltip", tooltip, { scale: 3 }],
+        ["Item with count and durability", [{ item: "minecraft:item/iron_sword",
+            context: { count: 8, components: { damage: 120, max_damage: 250 } } }], { size: [96, 96], frame: [-2, -2, 20, 20] }],
+        ["Grass block", { type: "block", asset: "minecraft:grass_block" }, { size: [96, 96] }],
+        ["Skin with hidden hat", { type: "skin", hiddenParts: ["hat"] }, { size: [128, 128] }],
+        ["Pig", { type: "entity", asset: "minecraft:pig" }, { size: [128, 128] }],
+        ["Two skins from a callback", async scene => {
+            const textures = `${AssetLoader.ROOT}/assets/minecraft/textures/entity/player`;
+            (await scene.addSkin(`${textures}/wide/steve.png`)).position.x = -8;
+            (await scene.addSkin(`${textures}/slim/alex.png`)).position.x = 8;
+        }, { size: [160, 128] }]
+    ];
+    const images = new ImageRenderer(getRenderer("ImageRenderer"));
+    try {
+        const rendered = await Promise.all(samples.map(([, content, options]) => images.render(content, options)));
+        return rendered.map(({ blob }, index) => ({ id: samples[index][0], url: URL.createObjectURL(blob) }));
+    } finally {
+        images.dispose();
+    }
+}
+
 export function dispose() {
-    renderer?.dispose();
+    for (const renderer of Object.values(renderers)) renderer.dispose();
     clearAssets();
     shutdown();
 }

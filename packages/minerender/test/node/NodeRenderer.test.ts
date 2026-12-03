@@ -5,7 +5,7 @@ import { decode } from "fast-png";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CanvasTexture, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, ShaderMaterial, SRGBColorSpace, WebGLRenderTarget } from "three";
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, ShaderMaterial, SRGBColorSpace, WebGLRenderTarget } from "three";
 import { AssetKey } from "../../src/assets/AssetKey";
 import { AssetLoader } from "../../src/assets/AssetLoader";
 import { AssetSource } from "../../src/assets/source/AssetSource";
@@ -15,6 +15,8 @@ import { CUBE_FACES } from "../../src/CubeFace";
 import { Env } from "../../src/Env";
 import { NodeEnv } from "../../src/env/node/NodeEnv";
 import { NodeRenderer } from "../../src/env/node/NodeRenderer";
+import { ImageRenderer } from "../../src/export/ImageRenderer";
+import type { MineRenderScene } from "../../src/renderer/MineRenderScene";
 import type { MinecraftAsset } from "../../src/MinecraftAsset";
 import type { Model } from "../../src/model/Model";
 import { ModelObject } from "../../src/model/scene/ModelObject";
@@ -65,6 +67,78 @@ function pixel(image: ReturnType<typeof decode>, x: number, y: number): number[]
 function nearPixel(t: ExecutionContext, actual: number[], expected: number[]) {
     t.true(actual.every((value, index) => Math.abs(value - expected[index]) <= 2), `${actual} ≈ ${expected}`);
 }
+
+test.serial("ImageRenderer captures native PNG pixels at two sizes and crops to a frame", async t => {
+    const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+    const images = new ImageRenderer(target);
+    t.teardown(() => { images.dispose(); target.dispose(); });
+    const content = async (scene: MineRenderScene) => {
+        const geometry = new PlaneGeometry(4, 4), material = new MeshBasicMaterial({ color: 0xff0000, toneMapped: false });
+        const group = new Group(), visible = new Mesh(geometry, material), hidden = visible.clone();
+        hidden.position.x = 100;
+        hidden.visible = false;
+        group.add(visible, hidden);
+        scene.add(group);
+        return { dispose() { geometry.dispose(); material.dispose(); } };
+    };
+    const fitted = await images.render(content, { size: [16, 8], direction: [0, 0, 1] });
+    const first = decode(new Uint8Array(await fitted.blob.arrayBuffer()));
+    t.is(fitted.blob.type, "image/png");
+    t.deepEqual([fitted.width, fitted.height, first.width, first.height], [16, 8, 16, 8]);
+    t.deepEqual(pixel(first, 3, 4), [0, 0, 0, 0]);
+    t.deepEqual(pixel(first, 4, 4), [255, 0, 0, 255]);
+
+    const framed = await images.render(content, { size: [32, 16], frame: [-2, -2, 8, 4], direction: [0, 0, 1] });
+    const second = decode(new Uint8Array(await framed.blob.arrayBuffer()));
+    t.deepEqual([framed.width, framed.height, second.width, second.height], [32, 16, 32, 16]);
+    t.deepEqual(pixel(second, 15, 8), [255, 0, 0, 255]);
+    t.deepEqual(pixel(second, 16, 8), [0, 0, 0, 0]);
+    await t.throwsAsync(target.toBlob(false, "image/jpeg"), { message: /only image\/png/ });
+});
+
+test.serial("ImageRenderer reuses shader programs after their materials are disposed and frees them with the queue", async t => {
+    const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+    const images = new ImageRenderer(target), context = target.renderer.getContext();
+    t.teardown(() => { images.dispose(); target.dispose(); });
+    let deleted = 0;
+    const deleteProgram = context.deleteProgram;
+    context.deleteProgram = program => { deleted++; deleteProgram.call(context, program); };
+    const draw = (color: string) => images.render(async scene => {
+        const geometry = new PlaneGeometry(1, 1), material = new ShaderMaterial({
+            vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+            fragmentShader: `void main() { gl_FragColor = vec4(${color}, 1.0); }`
+        });
+        scene.add(new Mesh(geometry, material));
+        return { dispose() { geometry.dispose(); material.dispose(); } };
+    }, { size: [2, 2], direction: [0, 0, 1] });
+    await draw("1.0, 0.0, 0.0");
+    const [program] = target.renderer.info.programs!;
+    await draw("1.0, 0.0, 0.0");
+    t.deepEqual(target.renderer.info.programs, [program]);
+    const other = decode(new Uint8Array(await (await draw("0.0, 1.0, 0.0")).blob.arrayBuffer()));
+    t.deepEqual(pixel(other, 1, 1), [0, 255, 0, 255]);
+    t.is(target.renderer.info.programs!.length, 2);
+
+    // The app still owns a material that it hasn't disposed.
+    const geometry = new PlaneGeometry(1, 1), shared = new MeshBasicMaterial();
+    await images.render(async scene => { scene.add(new Mesh(geometry, shared)); }, { size: [2, 2] });
+    t.is(deleted, 0);
+    images.dispose();
+    t.is(deleted, 2);
+    t.is(target.renderer.info.programs!.length, 1);
+    geometry.dispose();
+    shared.dispose();
+    t.is(deleted, 3);
+    t.is(target.renderer.info.programs!.length, 0);
+});
+
+test.serial("ImageRenderer rejects images that the native context can't allocate", async t => {
+    const target = await NodeRenderer.create({ ...ImageRenderer.RENDERER_OPTIONS, width: 1, height: 1 });
+    const images = new ImageRenderer(target);
+    t.teardown(() => { images.dispose(); target.dispose(); });
+    const { maxTextureSize } = target.renderer.capabilities;
+    await t.throwsAsync(images.render(async () => {}, { size: [maxTextureSize + 1, 8] }), { message: /WebGL limit/ });
+});
 
 test.serial("native capture preserves texture orientation, sRGB and straight alpha without a DOM or animation callbacks", async t => {
     t.is(typeof document, "undefined");
