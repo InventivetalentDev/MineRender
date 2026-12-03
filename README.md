@@ -3,8 +3,8 @@
 A TypeScript library for rendering Minecraft skins, models, blocks, entities, and worlds.
 This monorepo contains the `minerender` package, demo pages, and examples.
 V2 is in beta; see [ROADMAP.md](./ROADMAP.md) for progress and remaining work.
-Live examples: [beta.minerender.org](https://beta.minerender.org/).
-API reference: [beta-docs.minerender.org](https://beta-docs.minerender.org/).
+Live examples: [minerender.org](https://minerender.org/).
+API reference: [docs.minerender.org](https://docs.minerender.org/).
 
 ## Develop locally
 

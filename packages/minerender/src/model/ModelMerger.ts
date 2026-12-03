@@ -1,4 +1,4 @@
-import { BUILTIN_ENTITY, ItemModel, Model } from "./Model";
+import { BUILTIN_ENTITY, BUILTIN_GENERATED, ItemModel, Model } from "./Model";
 import { Models } from "../assets/Models";
 import { merge } from "../util/_internal/merge";
 import { Assets } from "../assets/Assets";
@@ -35,7 +35,8 @@ export class ModelMerger {
         }
         const models: Model[] = [];
         const parentKey = AssetKey.parse("models", model.parent);
-        if (parentKey.namespace === "minecraft" && parentKey.getFullPath() === BUILTIN_ENTITY) return models;
+        const parentPath = parentKey.getFullPath();
+        if (parentKey.namespace === "minecraft" && (parentPath === BUILTIN_ENTITY || parentPath === BUILTIN_GENERATED)) return models;
         parentKey.root = model.key?.root;
         const parentModel = await Models.getRaw(parentKey);
         if (parentModel) {

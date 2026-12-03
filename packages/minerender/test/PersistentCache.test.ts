@@ -42,6 +42,12 @@ test("falsy values are persisted and do not reload", async t => {
     }
 });
 
+test("a load can return a value without persisting it", async t => {
+    const cache = new MemoryCache();
+    t.is(await cache.getOrLoad("asset", async () => "loaded", () => false), "loaded");
+    t.is(cache.writes, 0);
+});
+
 test("a failed load leaves no persistent entry and preserves its error", async t => {
     const cache = new MemoryCache();
     const failure = new Error("temporary failure");
