@@ -15,12 +15,15 @@ import { AssetLoader } from "../AssetLoader";
 import { AssetParser } from "./parser";
 import { ResponseParser } from "./parser";
 import { merge } from "../../util/_internal/merge";
+import { Caching } from "../../cache/Caching";
 
 const BINARY_TIMEOUT = 60_000;
 
 const VANILLA_HOST = "https://assets.mcasset.cloud/";
 // Every namespace in the vanilla client's assets and data directories.
 const VANILLA_NAMESPACES = [DEFAULT_NAMESPACE, "realms", "icons"];
+// Cached for a directory whose list is missing, so its other files don't request the list again.
+const NO_LIST = {} as ListAsset;
 
 const log = logger("HostedAssetSource");
 
@@ -141,33 +144,50 @@ export class HostedAssetSource extends AssetSource {
 
 
     protected async load<T extends MinecraftAsset>(key: AssetKey, parser: ResponseParser<T>): Promise<Maybe<T>> {
+        const basePath = this.assetBasePath(key);
+        const vanilla = basePath.startsWith(VANILLA_HOST);
         // The vanilla host has no files in a resource pack's own namespace, so those lookups miss without a request.
         if ((key.rootType === "assets" || key.rootType === "data") && !VANILLA_NAMESPACES.includes(key.namespace)
-            && this.assetBasePath(key).startsWith(VANILLA_HOST)) {
+            && vanilla) {
             return undefined;
         }
-        const url = `${ this.assetBasePath(key) }${ key.type !== undefined ? key.type + '/' : '' }${ key.path }${ key.extension }`;
-        log.debug("Loading", url);
+        const url = `${ basePath }${ key.type !== undefined ? key.type + '/' : '' }${ key.path }${ key.extension }`;
+        if (key.extension?.endsWith(".mcmeta") && (vanilla || (key.root ?? this.root) === AssetLoader.ROOT)) {
+            const directoryEnd = url.lastIndexOf("/") + 1;
+            const listUrl = `${url.slice(0, directoryEnd)}_list.json`;
+            const list = await Caching.listAssetCache.get(listUrl, async () => {
+                const index = await this.request({ url: listUrl }, HostedAssetSource.LIST);
+                if (index !== undefined) return index;
+                // A missing list on mcasset.cloud means the directory itself is missing. Other hosts may have no lists.
+                return vanilla ? { files: [], directories: [] } : NO_LIST;
+            }).catch(() => undefined);
+            if (Array.isArray(list?.files) && !list.files.includes(url.slice(directoryEnd))) return undefined;
+        }
         const request: RequestConfig = { url };
         try {
-            parser.config(request);
-            let response: RequestResponse;
-            try {
-                response = await Requests.mcAssetRequest(request);
-            } catch (cause) {
-                // HTTP 404 is the only request failure that permits source fallback.
-                if (cause instanceof RequestError && cause.response?.status === 404) {
-                    return undefined;
-                }
-                throw cause;
-            }
-            if (response.data === undefined) {
-                throw new Error("Asset response has no data");
-            }
-            return await parser.parse(response);
+            return await this.request(request, parser);
         } catch (cause) {
             throw new AssetLoadError(this, key, request.url, cause);
         }
+    }
+
+    private async request<T extends MinecraftAsset>(request: RequestConfig, parser: ResponseParser<T>): Promise<Maybe<T>> {
+        log.debug("Loading", request.url);
+        parser.config(request);
+        let response: RequestResponse;
+        try {
+            response = await Requests.mcAssetRequest(request);
+        } catch (cause) {
+            // HTTP 404 is the only request failure that permits source fallback.
+            if (cause instanceof RequestError && cause.response?.status === 404) {
+                return undefined;
+            }
+            throw cause;
+        }
+        if (response.data === undefined) {
+            throw new Error("Asset response has no data");
+        }
+        return parser.parse(response);
     }
 
     public assetBasePath(key: AssetKey) {

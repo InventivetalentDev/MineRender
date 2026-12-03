@@ -1,8 +1,10 @@
 import test from "ava";
 import { Models } from "../src/assets/Models";
+import type { PersistentCache } from "../src/cache/PersistentCache";
 import { ModelMerger } from "../src/model/ModelMerger";
 import type { Model } from "../src/model/Model";
 import type { ModelElement } from "../src/model/ModelElement";
+import { RequestError, Requests } from "../src/request/Requests";
 
 const originalGetRaw = Models.getRaw;
 test.afterEach.always(() => { Models.getRaw = originalGetRaw; });
@@ -14,6 +16,25 @@ function element(size: number): ModelElement {
 function parents(models: Record<string, Model>) {
     Models.getRaw = async key => models[key.toNamespacedString()];
 }
+
+test.serial("builtin/generated stays in the hierarchy without a hosted lookup", async t => {
+    const request = Requests.mcAssetRequest, cache = Models["_persistentCache"];
+    t.teardown(() => {
+        Requests.mcAssetRequest = request;
+        Models["_persistentCache"] = cache;
+    });
+    Models["_persistentCache"] = { getOrLoad: async (key, loader) => loader(key) } as PersistentCache;
+    const urls: string[] = [];
+    Requests.mcAssetRequest = async ({ url }) => {
+        urls.push(url);
+        throw new RequestError("Not Found", { url, status: 404, statusText: "Not Found", headers: new Headers(), data: undefined });
+    };
+
+    for (const parent of ["builtin/generated", "minecraft:builtin/generated"]) {
+        t.deepEqual((await ModelMerger.mergeWithParents({ parent })).hierarchy, [parent]);
+    }
+    t.deepEqual(urls, []);
+});
 
 test.serial("child geometry replaces ancestor elements while texture dictionaries inherit and override", async t => {
     const grandparent: Model = {
