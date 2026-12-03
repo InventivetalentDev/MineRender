@@ -103,9 +103,10 @@ test.serial("blockstates loaded through a pack do not persist under the vanilla 
     t.is(await AssetLoader.get(key, AssetParser.BLOCKSTATE) !== undefined, true);
 });
 
-test.serial("replacing an anonymous source loads its own blockstate", async t => {
+test.serial("replacing an anonymous source loads its own blockstate and stores neither", async t => {
     const originalCache = BlockStates["_persistentCache"];
-    BlockStates["_persistentCache"] = new MemoryCache();
+    const cache = new MemoryCache();
+    BlockStates["_persistentCache"] = cache;
     t.teardown(() => { BlockStates["_persistentCache"] = originalCache; });
 
     const key = AssetKey.parse("blockstates", "minecraft:stone");
@@ -117,6 +118,7 @@ test.serial("replacing an anonymous source loads its own blockstate", async t =>
     AssetLoader.addSource("pack", new StubSource(undefined, second));
     Caching.clear();
     t.is(await BlockStates.get(key), second);
+    t.deepEqual(await cache.keys(), []);
 });
 
 function deferred() {
@@ -166,4 +168,38 @@ for (const { name, owner, load, asset } of [
             t.deepEqual(await cache.keys(), []);
         });
     }
+}
+
+for (const { name, change } of [
+    { name: "a pack is removed", change: () => { AssetLoader.removeSource("pack"); } },
+    { name: "the version changes and is restored", change: () => {
+        const version = AssetLoader.version;
+        AssetLoader.setVersion("1.20.4");
+        AssetLoader.setVersion(version);
+    } },
+]) {
+    test.serial(`raw model skips persistence when ${name} during the load`, async t => {
+        const cache = new MemoryCache();
+        const originalCache = Models["_persistentCache"];
+        Models["_persistentCache"] = cache;
+        t.teardown(() => { Models["_persistentCache"] = originalCache; });
+
+        const cacheRead = deferred();
+        const resumeCache = deferred();
+        cache.get = async () => {
+            cacheRead.resolve();
+            await resumeCache.promise;
+            return undefined as never;
+        };
+        AssetLoader.addSource("lower", new StubSource("archive:lower", { textures: { all: "block/stone" } }));
+        AssetLoader.addSource("pack", new StubSource("archive:pack", { textures: { all: "block/stone" } }));
+
+        const loading = Models.getRaw(AssetKey.parse("models", "minecraft:block/stone"));
+        await cacheRead.promise;
+        change();
+        resumeCache.resolve();
+
+        t.truthy(await loading);
+        t.deepEqual(await cache.keys(), []);
+    });
 }

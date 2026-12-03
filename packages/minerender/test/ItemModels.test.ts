@@ -21,8 +21,11 @@ class MemoryCache extends PersistentCache<Map<string, string>> {
 }
 
 class FixtureSource extends AssetSource {
+    private static count = 0;
+    private readonly id = `fixture:${++FixtureSource.count}`;
     readonly calls: AssetKey[] = [];
     constructor(private readonly assets: Record<string, unknown>) { super(); }
+    get cacheId(): string { return this.id; }
     async get<T extends MinecraftAsset>(key: AssetKey): Promise<Maybe<T>> {
         this.calls.push(key);
         const asset = this.assets[`${key.assetType}/${key.getFullPath()}`];
@@ -175,7 +178,7 @@ test.serial("version changes after item data loads do not cancel the pending mod
     AssetLoader.ROOT = "https://assets.example/1.16.5";
     release();
     t.is((await pending)?.textures?.layer0, "stone");
-    t.false((await Models["_persistentCache"]!.keys()).some(key => key.startsWith("item-v8:")));
+    t.deepEqual(await Models["_persistentCache"]!.keys(), []);
     AssetLoader.getFirst = originalGetFirst;
     AssetLoader.ROOT = originalRoot;
     AssetLoader.addSource("test-items", new FixtureSource({
