@@ -20,6 +20,9 @@ const requested = process.argv.slice(2);
 const PRESET = { viewport: { width: 900, height: 900 }, size: 320 };
 const PAGE = { viewport: { width: 1600, height: 900 }, size: 800 };
 
+/** Camera zoom for pages whose default view leaves a 16:9 picture mostly empty or cuts off the content. */
+const PAGE_ZOOM = { "demo/exports/": 1.6, "demo/world/": 0.65 };
+
 /** The editor starts empty, so its picture shows this scene. */
 const EDITOR_SCENE = {
     format: "minerender-scene", version: 1,
@@ -61,12 +64,12 @@ async function capture({ href, src }) {
             if (document.body.classList.contains("playground")) document.body.classList.add("controls-hidden");
             document.querySelector(".panel-toggle")?.remove();
         });
-        // The exports scene is small and would leave most of a 16:9 picture empty.
-        if (href === "demo/exports/") await page.evaluate(() => {
-            window.renderer.camera.zoom = 1.6;
-            window.renderer.camera.updateProjectionMatrix();
-            window.renderer.dirty = true;
-        });
+        if (PAGE_ZOOM[href]) await page.evaluate(zoom => {
+            const renderer = window.renderer ?? window.worldDemo.renderer;
+            renderer.camera.zoom = zoom;
+            renderer.camera.updateProjectionMatrix();
+            renderer.dirty = true;
+        }, PAGE_ZOOM[href]);
         await new Promise(resolve => setTimeout(resolve, 800));
         const image = size === PRESET.size
             ? await page.evaluate(() => { window.playground.fit(); return window.renderer.toImage(true); })
