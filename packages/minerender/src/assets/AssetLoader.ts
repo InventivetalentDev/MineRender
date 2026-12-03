@@ -88,14 +88,17 @@ export class AssetLoader {
     }
 
     /**
-     * Returns a check for whether the source revision and asset root still match.
-     * The revision counts changes because a load may read a source that is removed again.
+     * Returns a check for whether a load that starts now may be stored persistently when it finishes.
+     * It fails if the source revision or asset root no longer match. The revision counts changes
+     * because a load may read a source that is removed again.
+     * It also fails if a source has no content identity, because no later session could use the entry.
      * @internal
      */
     public static trackSources(): () => boolean {
         const revision = this.sourceRevision;
         const root = this.ROOT;
-        return () => this.sourceRevision === revision && this.ROOT === root;
+        const identified = this._SOURCES.every(({ source }) => source.cacheId !== undefined);
+        return () => identified && this.sourceRevision === revision && this.ROOT === root;
     }
 
     /**

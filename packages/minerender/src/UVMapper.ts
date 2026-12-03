@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, Euler, Float32BufferAttribute, Vector2, Vector3, Vector4 } from "three";
 import { DoubleArray, Model, QuadArray, TextureAsset } from "./model/Model";
-import { ModelElement, ModelFaces } from "./model/ModelElement";
+import { ElementRotation, ModelElement, ModelFaces } from "./model/ModelElement";
+import { ElementFace } from "./model/ElementFace";
 import { CUBE_FACES, CubeFace } from "./CubeFace";
 import { ModelTextures } from "./assets/ModelTextures";
 import { Assets } from "./assets/Assets";
@@ -33,6 +34,14 @@ const FACE_UV_AXES: Record<CubeFace, [Vector3, Vector3]> = {
     south: [new Vector3(1, 0, 0), new Vector3(0, -1, 0)],
     north: [new Vector3(-1, 0, 0), new Vector3(0, -1, 0)]
 };
+
+// Element fields that distinguish atlases. The type requires an entry for every declared field.
+const ATLAS_KEY_FIELDS: Record<Exclude<keyof ModelElement | keyof ElementRotation | keyof ElementFace, "mappedUv">, true> = {
+    from: true, to: true, shade: true, faces: true,
+    rotation: true, origin: true, axis: true, angle: true, rescale: true,
+    uv: true, texture: true, cullface: true, tintindex: true
+};
+const ATLAS_KEY_PROPERTIES = [...Object.keys(ATLAS_KEY_FIELDS), ...CUBE_FACES];
 
 /*
  * - Minecraft Block UVs are from the top-left to bottom-right
@@ -205,7 +214,8 @@ export class UVMapper {
 
     /** Returns the shared atlas for a keyed, merged model, creating it on first use. */
     public static async getAtlas(model: Model): Promise<Maybe<TextureAtlas>> {
-        const keyStr = model.key!.serialize() + JSON.stringify([model.textures, model.elements]);
+        // Elements of caller-supplied models can carry other data, which may not be serializable.
+        const keyStr = model.key!.serialize() + JSON.stringify(model.textures) + JSON.stringify(model.elements, ATLAS_KEY_PROPERTIES);
         return Caching.modelTextureAtlasCache.get(keyStr, k => {
             return this.createAtlas(model);
         })
@@ -298,7 +308,15 @@ export class UVMapper {
         // Merged models share elements and faces with their cached parents, and getAtlas builds its
         // cache key from them. Write mapped UVs and fallback face UVs to atlas copies.
         if (originalModel.elements) {
-            model.elements = originalModel.elements.map(element => ({ ...element, faces: { ...element.faces } }));
+            model.elements = originalModel.elements.map(element => {
+                // Read each face by name, because a spread leaves out faces that a class provides through getters.
+                const faces: ModelFaces = {};
+                for (const name of CUBE_FACES) {
+                    const face = element.faces[name];
+                    if (face) faces[name] = face;
+                }
+                return { ...element, faces };
+            });
         }
         const isItemModel = !("elements" in model);
 

@@ -145,6 +145,39 @@ test.serial("faces without UVs reuse the same atlas and keep the original face u
     t.is(model.elements![0].faces.east?.uv, undefined);
 });
 
+test.serial("atlas keys ignore other element data, which may refer back to the model", async t => {
+    stubTextures(t);
+    t.teardown(() => Caching.clear());
+    const element = {
+        from: [0, 0, 0] as [number, number, number], to: [16, 16, 16] as [number, number, number],
+        faces: { east: { texture: "#side" } }, metadata: {} as { model?: Model }
+    };
+    const model: Model = { key: AssetKey.parse("models", "minecraft:block/stone"), textures: { side: "block/stone" }, elements: [element] };
+    element.metadata.model = model;
+
+    const atlas = (await UVMapper.getAtlas(model))!;
+    t.is(atlas.model.elements![0].mappedUv!.length, 48);
+    t.is(await UVMapper.getAtlas({ ...model, elements: [{ ...element, metadata: {} } as typeof element] }), atlas);
+});
+
+test.serial("faces provided through getters are mapped and distinguish atlases", async t => {
+    stubTextures(t);
+    t.teardown(() => Caching.clear());
+    class Faces {
+        constructor(private readonly face: { texture: string; tintindex?: number }) {}
+        get east() { return this.face; }
+    }
+    const model = (faces: Faces): Model => ({
+        key: AssetKey.parse("models", "minecraft:block/stone"), textures: { side: "block/stone" },
+        elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces }]
+    });
+
+    const atlas = (await UVMapper.getAtlas(model(new Faces({ texture: "#side" }))))!;
+    t.deepEqual(atlas.model.elements![0].mappedUv!.slice(0, 8), [0.5, 1, 1, 1, 0.5, 0.5, 1, 0.5]);
+    t.is(atlas.model.elements![0].faces.east?.texture, "#side");
+    t.not(await UVMapper.getAtlas(model(new Faces({ texture: "#side", tintindex: 0 }))), atlas);
+});
+
 test.serial("atlas bounds preserve narrow crops and constrain missing faces", async t => {
     stubTextures(t);
     const atlas = (await UVMapper.createAtlas({
