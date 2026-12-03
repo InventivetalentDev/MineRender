@@ -175,7 +175,7 @@ test.serial("version changes after item data loads do not cancel the pending mod
     AssetLoader.ROOT = "https://assets.example/1.16.5";
     release();
     t.is((await pending)?.textures?.layer0, "stone");
-    t.true((await Models["_persistentCache"]!.keys()).some(key => key.startsWith("item-v8:")));
+    t.false((await Models["_persistentCache"]!.keys()).some(key => key.startsWith("item-v8:")));
     AssetLoader.getFirst = originalGetFirst;
     AssetLoader.ROOT = originalRoot;
     AssetLoader.addSource("test-items", new FixtureSource({

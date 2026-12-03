@@ -21,16 +21,10 @@ const log = logger("AssetLoader");
 /** Loads assets from a shared, ordered registry of hosted sources and resource packs. */
 export class AssetLoader {
 
-    private static root = DEFAULT_ROOT;
-    private static sourceRevision = 0;
-
     /** Default asset base URL. Use {@link setVersion} to select a Minecraft version. */
-    public static get ROOT(): string { return this.root; }
-    public static set ROOT(root: string) {
-        if (root !== this.root) this.sourceRevision++;
-        this.root = root;
-    }
+    static ROOT: string = DEFAULT_ROOT;
 
+    private static sourceRevision = 0;
     private static sources: AssetSourceReference[] | undefined;
 
     private static get _SOURCES(): AssetSourceReference[] {
@@ -42,7 +36,7 @@ export class AssetLoader {
         this.sourceRevision++;
     }
 
-    /** Used when a registered source cannot identify its content, so nothing persists past this session. */
+    /** Prefix for session IDs assigned to sources without a content identity. */
     private static readonly SESSION_SCOPE = `session:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
     private static readonly sessionSourceIds = new WeakMap<AssetSource, string>();
     private static nextSessionSourceId = 0;
@@ -93,10 +87,15 @@ export class AssetLoader {
         return scope ? `${scope}\n${key}` : key;
     }
 
-    /** @internal */
+    /**
+     * Returns a check for whether the source revision and asset root still match.
+     * The revision counts changes because a load may read a source that is removed again.
+     * @internal
+     */
     public static trackSources(): () => boolean {
         const revision = this.sourceRevision;
-        return () => this.sourceRevision === revision;
+        const root = this.ROOT;
+        return () => this.sourceRevision === revision && this.ROOT === root;
     }
 
     /**

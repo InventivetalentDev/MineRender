@@ -295,8 +295,8 @@ export class UVMapper {
         const textureMap: { [key: string]: Maybe<WrappedImage>; } = {};
         const metaMap: { [key: string]: Maybe<MinecraftTextureMeta>; } = {};
         const model = {...originalModel};
-        // Merged models share elements with their cached parents. Keep mapped UVs and fallback face
-        // UVs on atlas copies so loading an atlas leaves its cache key stable.
+        // Merged models share elements and faces with their cached parents, and getAtlas builds its
+        // cache key from them. Write mapped UVs and fallback face UVs to atlas copies.
         if (originalModel.elements) {
             model.elements = originalModel.elements.map(element => ({ ...element, faces: { ...element.faces } }));
         }
