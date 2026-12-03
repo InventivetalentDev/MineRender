@@ -5,7 +5,6 @@ import { MinecraftAsset } from "../../../MinecraftAsset";
 import { AssetKey } from "../../AssetKey";
 import { AssetParser, ResponseParser } from "../parser";
 import { Maybe } from "../../../util";
-import { Requests } from "../../../request";
 import { HostedAssetSource } from "../HostedAssetSource";
 import type { RequestConfig } from "../../../request";
 import { BrowserArchiveProxy } from "./BrowserArchiveProxy";
@@ -90,7 +89,6 @@ export class ArchiveAssetSource extends AssetSource implements ArchiveProxy {
         const path = `${this.assetBasePath(key)}${key.type !== undefined ? key.type + '/' : ''}${key.path}${key.extension}`;
         const version = AssetLoader.version;
         let selectedPath = path;
-        let url: string | undefined;
         try {
             let directories: string[] = [];
             if (key.rootType === "assets" || key.rootType === "data") {
@@ -110,21 +108,14 @@ export class ArchiveAssetSource extends AssetSource implements ArchiveProxy {
             if (!entry) {
                 return undefined;
             }
-            url = URL.createObjectURL(await entry.getData());
-            const request: RequestConfig = { url };
+            const blob = await entry.getData();
+            const request: RequestConfig = { url: selectedPath };
             parser.config(request);
-            const response = await Requests.genericRequest(request);
-            if (response.data === undefined) {
-                throw new Error("Asset response has no data");
-            }
-            return await parser.parse(response);
+            const data = request.responseType === "arraybuffer" ? await blob.arrayBuffer() : JSON.parse(await blob.text());
+            return await parser.parse({ data, url: selectedPath, status: 200, statusText: "OK", headers: new Headers() });
         } catch (cause) {
             if (cause instanceof AssetLoadError) throw cause;
             throw new AssetLoadError(this, key, selectedPath, cause);
-        } finally {
-            if (url !== undefined) {
-                URL.revokeObjectURL(url);
-            }
         }
     }
 

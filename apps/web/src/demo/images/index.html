@@ -26,13 +26,12 @@
             <label>Source <select name="source"><option>vanilla</option><option>pack</option></select></label>
             <label>Cache <select name="cache"><option>cold</option><option>stored</option><option>memory</option></select></label>
             <label>Concurrent loads <input name="loads" type="number" min="1" value="1" required></label>
-            <label>Pack reader <select name="reader"><option>queue</option><option>direct</option></select></label>
             <label>Output <select name="output"><option>toDataURL</option><option>toBlob</option><option>canvas</option><option>imageBitmap</option></select></label>
             <label><input name="keepPrograms" type="checkbox"> Keep programs</label>
             <button type="submit">Run</button>
         </form>
         <p class="sets">
-            <button type="button" data-set="split">Split</button><button type="button" data-set="reader">Reader</button>
+            <button type="button" data-set="split">Split</button>
             <button type="button" data-set="programs">Programs</button><button type="button" data-set="outputs">Outputs</button>
             <button type="button" data-set="loads">Loads</button><button type="button" data-set="memory">Memory</button>
             <button type="button" id="verify">Check outputs</button>
@@ -42,7 +41,7 @@
         <div class="results" role="region" aria-label="Benchmark results" tabindex="0">
             <table>
                 <thead><tr><th>Options</th><th>Total (ms)</th><th>Per image (ms)</th><th>Longest task (ms)</th>
-                    <th>Queue wait</th><th>Network</th><th>Blob fetch</th><th>ZIP</th><th>Stored reads</th><th>Stored writes</th>
+                    <th>Queue wait</th><th>Network</th><th>ZIP</th><th>Stored reads</th><th>Stored writes</th>
                     <th>Image decode</th><th>Atlas</th><th>Shader</th><th>Draw</th><th>Encode</th><th>Encode blocking</th>
                     <th>Programs linked</th><th>Failed</th><th>Blank</th></tr></thead>
                 <tbody></tbody>

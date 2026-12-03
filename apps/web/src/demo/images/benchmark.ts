@@ -11,7 +11,6 @@ export interface RunOptions {
     source: "vanilla" | "pack";
     cache: "cold" | "stored" | "memory";
     loads: number;
-    reader: "queue" | "direct";
     output: typeof outputs[number];
     keepPrograms: boolean;
 }
@@ -161,7 +160,7 @@ export async function run(options: RunOptions, show: (previews: Preview[]) => vo
     let before: ReturnType<typeof memory>, after: typeof before, measurement: Awaited<ReturnType<typeof pass>>;
     let timing: Timing, bytes = 0;
     try {
-        if (options.source === "pack") AssetLoader.addSource(packKey, await packSource([...icons, ...list], options.reader));
+        if (options.source === "pack") AssetLoader.addSource(packKey, await packSource([...icons, ...list]));
         Caching.clear();
         if (options.cache === "cold") await Promise.all([Models.clearCache(), BlockStates.clearCache(), ModelTextures.clearCache()]);
         else {
@@ -225,7 +224,7 @@ export async function verify(execute: (options: RunOptions, inspect: Inspect) =>
     const blank: { id: string; output: string }[] = [], mismatches: typeof blank = [];
     for (const output of outputs) {
         const result = await execute({ content: "icons", count: icons.length, source: "vanilla", cache: "cold",
-            loads: output === "toDataURL" ? 1 : 8, reader: "queue", output, keepPrograms: false }, (id, pixels) => {
+            loads: output === "toDataURL" ? 1 : 8, output, keepPrograms: false }, (id, pixels) => {
             if (output === "toDataURL") {
                 reference.set(id, pixels);
                 return;

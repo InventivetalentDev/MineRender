@@ -1,6 +1,6 @@
 import { BrowserCache, ImageLoader, ModelTextures, Requests, UVMapper, type RequestConfig } from "minerender";
 
-export const stages = ["queueWait", "network", "blobFetch", "zip", "storedReads", "storedWrites",
+export const stages = ["queueWait", "network", "zip", "storedReads", "storedWrites",
     "imageDecode", "atlas", "shader", "draw", "encode", "encodeBlocking"] as const;
 type Stage = typeof stages[number];
 type Interval = [number, number];
@@ -93,10 +93,7 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
             queue.push(entry);
             sample.pending.set(url, queue);
             return original.call(this, request).finally(() => {
-                if (entry.fetched !== undefined) {
-                    if (url.startsWith("blob:")) sample.add("blobFetch", entry.fetched);
-                    if (/^https?:/.test(url)) sample.add("network", entry.fetched);
-                }
+                if (entry.fetched !== undefined && /^https?:/.test(url)) sample.add("network", entry.fetched);
                 queue.splice(queue.indexOf(entry), 1);
                 if (!queue.length) sample.pending.delete(url);
             });
