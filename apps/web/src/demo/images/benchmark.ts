@@ -1,0 +1,247 @@
+import { AssetLoader, BlockStates, Caching, GuiHelper, Models, ModelTextures, Renderer, shutdown,
+    type GuiText, type SceneObject } from "minerender";
+import { Group, OrthographicCamera, Vector2 } from "three";
+import { canvasBlob, packSource } from "./pack";
+import { installTiming, time, Timing } from "./timing";
+
+export const outputs = ["toDataURL", "toBlob", "canvas", "imageBitmap"] as const;
+export interface RunOptions {
+    content: "icons" | "tooltips" | "skins";
+    count: number;
+    source: "vanilla" | "pack";
+    cache: "cold" | "stored" | "memory";
+    loads: number;
+    reader: "queue" | "direct";
+    output: typeof outputs[number];
+    keepPrograms: boolean;
+}
+
+const icons = ["diamond", "apple", "bread", "iron_sword", "diamond_pickaxe", "stick", "string", "bow", "oak_planks",
+    "stone", "cobblestone", "grass_block", "chest", "torch", "redstone", "gold_ingot", "emerald", "bone", "arrow", "book",
+    "oak_log", "glass", "furnace", "bucket"];
+const tooltips: GuiText[][] = [
+    ["Diamond"], ["Iron Sword", "6 Attack Damage", "1.6 Attack Speed"],
+    ["This tooltip wraps across multiple lines when its text exceeds the maximum width."],
+    [[{ text: "Rare ", color: 0x55ffff, bold: true }, { text: "Treasure", italic: true }]]
+];
+const packKey = "image-benchmark";
+type Output = string | Blob | HTMLCanvasElement | ImageBitmap;
+type Failure = { id: string; message: string };
+export type Preview = { id: string; url: string };
+type Inspect = (id: string, pixels: ImageData) => void;
+
+let renderer: Renderer | undefined;
+let itemList: Promise<string[]>;
+const listedItems = () => itemList ??= Models.getItemList().then(files =>
+    [...new Set(files.map(file => file.replace(/\.json$/, "")))].filter(id => id !== "_list" && !icons.includes(id)).sort());
+
+function canvas(width: number, height: number) {
+    const element = document.createElement("canvas");
+    element.width = width;
+    element.height = height;
+    return element;
+}
+
+function skinTextures(count: number) {
+    const texture = canvas(64, 64), context = texture.getContext("2d")!;
+    return Array.from({ length: count }, (_, index) => {
+        context.fillStyle = "#" + (Math.imul(index + 1, 0x9e3779) & 0xffffff).toString(16).padStart(6, "0");
+        context.fillRect(0, 0, 64, 64);
+        return texture.toDataURL();
+    });
+}
+
+function capture(source: HTMLCanvasElement, output: RunOptions["output"]) {
+    switch (output) {
+        case "toDataURL": return source.toDataURL();
+        case "toBlob": return canvasBlob(source);
+        case "imageBitmap": return createImageBitmap(source);
+        case "canvas": {
+            const copy = canvas(source.width, source.height);
+            copy.getContext("2d")!.drawImage(source, 0, 0);
+            return copy;
+        }
+    }
+}
+
+async function pass(renderer: Renderer, options: RunOptions, ids: string[], skins: string[], timing?: Timing) {
+    const { scene } = renderer, camera = renderer.camera as OrthographicCamera;
+    const captured: Output[] = [], failed: Failure[] = [], pending: Promise<void>[] = [];
+    let next = 0, first = Infinity, last = 0, kept: SceneObject | undefined;
+    function finish(index: number, output: Output, encoding: number) {
+        const end = performance.now();
+        timing?.add("encode", encoding, end);
+        first = Math.min(first, end);
+        last = Math.max(last, end);
+        captured[index] = output;
+    }
+    function fail(index: number, error: unknown) {
+        failed[index] = { id: ids[index], message: error instanceof Error ? error.message : String(error) };
+    }
+    async function load() {
+        for (let index = next++; index < ids.length; index = next++) {
+            const holder = new Group();
+            let object: SceneObject | undefined;
+            try {
+                let width = 48, height = 48, x = 8, y = -8, zoom = 48 / 20;
+                if (options.content === "skins") {
+                    object = await scene.addSkin(skins[index], {}, holder);
+                    height = 96; x = 0; y = 16; zoom = 2.5;
+                } else {
+                    const gui = await scene.addGui(options.content === "icons" ? [{ item: `minecraft:item/${ids[index]}`, size: [16, 16] }]
+                        : await GuiHelper.tooltip(tooltips[index % tooltips.length], { maxWidth: 130 }), {}, holder);
+                    object = gui;
+                    if (options.content === "tooltips") {
+                        const size = gui.bounds.getSize(new Vector2()), center = gui.bounds.getCenter(new Vector2());
+                        zoom = 2; width = Math.ceil(size.x * zoom); height = Math.ceil(size.y * zoom);
+                        x = center.x; y = -center.y;
+                    }
+                }
+                renderer.resize(width, height);
+                camera.position.set(x, y, 100);
+                camera.lookAt(x, y, 0);
+                camera.zoom = zoom;
+                camera.updateProjectionMatrix();
+                scene.add(holder);
+                time("draw", () => renderer.renderOnce());
+                const encoding = performance.now();
+                const output = time("encodeBlocking", () => capture(renderer.renderer.domElement as HTMLCanvasElement, options.output));
+                if (output instanceof Promise) pending.push(output.then(result => finish(index, result, encoding), error => fail(index, error)));
+                else finish(index, output, encoding);
+                if (options.keepPrograms) kept ??= object;
+            } catch (error) {
+                fail(index, error);
+            } finally {
+                scene.remove(holder);
+                if (object !== kept) object?.dispose();
+                holder.clear();
+            }
+        }
+    }
+
+    const start = performance.now();
+    await Promise.all(Array.from({ length: Math.min(options.loads, ids.length) }, load));
+    await Promise.all(pending);
+    const end = last || performance.now();
+    const programs = renderer.renderer.info.programs?.length ?? 0;
+    kept?.dispose();
+    return { captured, failed: failed.filter(Boolean), start, end, totalMs: end - start,
+        firstImageMs: first === Infinity ? null : first - start, programs };
+}
+
+function memory(renderer: Renderer) {
+    (globalThis as typeof globalThis & { gc?: () => void }).gc?.();
+    const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+    return { heap: heap ?? null, ...renderer.renderer.info.memory };
+}
+
+function clearAssets() {
+    AssetLoader.removeSource(packKey);
+    Caching.clear();
+}
+
+export async function run(options: RunOptions, show: (previews: Preview[]) => void, inspect?: Inspect) {
+    if (![options.count, options.loads].every(value => Number.isSafeInteger(value) && value > 0)) {
+        throw new Error("Count and concurrent loads must be positive integers");
+    }
+    if (!renderer) {
+        renderer = new Renderer({ camera: { type: "orthographic" }, render: { autoResize: false, antialias: false, pixelRatio: 2 },
+            composer: { enabled: false }, controls: { enabled: false } });
+        installTiming(renderer.renderer.getContext());
+    }
+    const extra = options.count - icons.length;
+    const list = options.source === "pack" || (options.content === "icons" && extra > 0) ? await listedItems() : [];
+    if (options.content === "icons" && extra > list.length) throw new Error(`Only ${icons.length + list.length} icons are available`);
+    const ids = options.content === "icons" ? [...icons.slice(0, options.count),
+        ...Array.from({ length: Math.max(0, extra) }, (_, index) => list[Math.floor(index * list.length / extra)])]
+        : Array.from({ length: options.count }, (_, index) => `${options.content}-${index + 1}`);
+    const skins = options.content === "skins" ? skinTextures(options.count) : [];
+    const longTasks: PerformanceEntry[] = [], observer = new PerformanceObserver(entries => longTasks.push(...entries.getEntries()));
+    const previews: Preview[] = [], blank: string[] = [];
+    let before: ReturnType<typeof memory>, after: typeof before, measurement: Awaited<ReturnType<typeof pass>>;
+    let timing: Timing, bytes = 0;
+    try {
+        if (options.source === "pack") AssetLoader.addSource(packKey, await packSource([...icons, ...list], options.reader));
+        Caching.clear();
+        if (options.cache === "cold") await Promise.all([Models.clearCache(), BlockStates.clearCache(), ModelTextures.clearCache()]);
+        else {
+            const warmup = await pass(renderer, options, ids, skins);
+            warmup.captured.forEach(output => { if (output instanceof ImageBitmap) output.close(); });
+            warmup.captured.length = 0;
+            if (options.cache === "stored") Caching.clear();
+        }
+        before = memory(renderer);
+        if (PerformanceObserver.supportedEntryTypes.includes("longtask")) observer.observe({ type: "longtask" });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        timing = new Timing(options.loads);
+        measurement = await pass(renderer, options, ids, skins, timing).finally(() => timing.stop());
+        await new Promise(resolve => setTimeout(resolve, 0));
+        longTasks.push(...observer.takeRecords());
+        observer.disconnect();
+
+        const { captured, failed } = measurement;
+        const decoded = canvas(1, 1), context = decoded.getContext("2d")!;
+        for (let index = 0; index < captured.length; index++) {
+            const output = captured[index];
+            if (output === undefined) continue;
+            const id = ids[index];
+            try {
+                const blob = typeof output === "string" ? await (await fetch(output)).blob() : output instanceof Blob ? output : undefined;
+                bytes += blob?.size ?? 0;
+                const image = output instanceof HTMLCanvasElement ? output : decoded;
+                if (image === decoded) {
+                    const bitmap = blob ? await createImageBitmap(blob) : output as ImageBitmap;
+                    decoded.width = bitmap.width;
+                    decoded.height = bitmap.height;
+                    context.drawImage(bitmap, 0, 0);
+                    bitmap.close();
+                }
+                const pixels = image.getContext("2d")!.getImageData(0, 0, image.width, image.height);
+                if (!pixels.data.some((value, i) => i % 4 === 3 && value > 0)) blank.push(id);
+                inspect?.(id, pixels);
+                if (previews.length < 24) previews.push({ id, url: URL.createObjectURL(blob ?? await canvasBlob(image)) });
+            } catch (error) {
+                failed.push({ id, message: error instanceof Error ? error.message : String(error) });
+            }
+        }
+        captured.length = 0;
+        decoded.width = decoded.height = 0;
+        after = memory(renderer);
+    } finally {
+        observer.disconnect();
+        clearAssets();
+    }
+    const afterClear = memory(renderer);
+    show(previews);
+    const { start, end, totalMs, firstImageMs, programs, failed } = measurement;
+    const durations = longTasks.filter(entry => entry.startTime < end && entry.startTime + entry.duration > start).map(entry => entry.duration);
+    return { options, totalMs, firstImageMs, longTasks: { count: durations.length, longestMs: Math.max(0, ...durations) },
+        stages: timing.summarize(), requests: timing.requests, programsLinked: timing.programsLinked, programs, failed, blank,
+        bytes: options.output === "toDataURL" || options.output === "toBlob" ? bytes : undefined, memory: { before, after, afterClear } };
+}
+
+export async function verify(execute: (options: RunOptions, inspect: Inspect) => ReturnType<typeof run>) {
+    const reference = new Map<string, ImageData>(), failed: (Failure & { output: string })[] = [];
+    const blank: { id: string; output: string }[] = [], mismatches: typeof blank = [];
+    for (const output of outputs) {
+        const result = await execute({ content: "icons", count: icons.length, source: "vanilla", cache: "cold",
+            loads: output === "toDataURL" ? 1 : 8, reader: "queue", output, keepPrograms: false }, (id, pixels) => {
+            if (output === "toDataURL") {
+                reference.set(id, pixels);
+                return;
+            }
+            const expected = reference.get(id);
+            if (expected && (expected.width !== pixels.width || expected.height !== pixels.height
+                || pixels.data.some((byte, i) => byte !== expected.data[i]))) mismatches.push({ id, output });
+        });
+        failed.push(...result.failed.map(entry => ({ ...entry, output })));
+        blank.push(...result.blank.map(id => ({ id, output })));
+    }
+    return { failed, blank, mismatches };
+}
+
+export function dispose() {
+    renderer?.dispose();
+    clearAssets();
+    shutdown();
+}

@@ -1648,6 +1648,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@minerender/web@workspace:apps/web"
   dependencies:
+    "@zip.js/zip.js": "npm:^2.7.31"
     esbuild: "npm:^0.19.5"
     esbuild-plugin-polyfill-node: "npm:^0.3.0"
     glob: "npm:^7.1.6"
