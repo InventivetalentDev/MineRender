@@ -4,7 +4,7 @@ export const stages = ["queueWait", "network", "zip", "storedReads", "storedWrit
     "imageDecode", "atlas", "shader", "draw", "encode", "encodeBlocking"] as const;
 type Stage = typeof stages[number];
 type Interval = [number, number];
-type Pending = { start: number; fetched?: number };
+type Pending = { start: number; fetched?: boolean };
 let active: Timing | undefined;
 let textureSettled: (() => void) | undefined;
 
@@ -93,7 +93,6 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
             queue.push(entry);
             sample.pending.set(url, queue);
             return original.call(this, request).finally(() => {
-                if (entry.fetched !== undefined && /^https?:/.test(url)) sample.add("network", entry.fetched);
                 queue.splice(queue.indexOf(entry), 1);
                 if (!queue.length) sample.pending.delete(url);
             });
@@ -104,17 +103,24 @@ export function installTiming(gl: WebGLRenderingContext | WebGL2RenderingContext
         if (!(input instanceof Request) || !active) return fetch.call(this, input, init);
         const sample = active, queue = sample.pending.get(input.url);
         if (!queue?.length) return fetch.call(this, input, init);
-        const entry = queue.find(entry => entry.fetched === undefined);
+        const entry = queue.find(entry => !entry.fetched);
         if (entry) {
-            entry.fetched = performance.now();
-            sample.add("queueWait", entry.start, entry.fetched);
+            entry.fetched = true;
+            sample.add("queueWait", entry.start);
         }
         if (!/^https?:/.test(input.url)) return fetch.call(this, input, init);
         sample.requests.http++;
+        // Each attempt ends with its response body, so waits between retries don't count.
+        const start = performance.now(), end = () => sample.add("network", start);
         return fetch.call(this, input, init).then(response => {
             if (active === sample && response.status === 404) sample.requests.http404++;
+            if (!response.ok) end();
+            else for (const name of ["json", "arrayBuffer"] as const) {
+                const read = response[name];
+                Object.assign(response, { [name]: () => read.call(response).finally(end) });
+            }
             return response;
-        });
+        }, error => { end(); throw error; });
     };
     for (const name of ["compileShader", "linkProgram", "getProgramParameter", "getProgramInfoLog",
         "getShaderParameter", "getShaderInfoLog"] as const) {

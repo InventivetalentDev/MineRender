@@ -30,9 +30,10 @@ export type Preview = { id: string; url: string };
 type Inspect = (id: string, pixels: ImageData) => void;
 
 let renderer: Renderer | undefined;
-let itemList: Promise<string[]>;
+let itemList: Promise<string[]> | undefined;
 const listedItems = () => itemList ??= Models.getItemList().then(files =>
-    [...new Set(files.map(file => file.replace(/\.json$/, "")))].filter(id => id !== "_list" && !icons.includes(id)).sort());
+    [...new Set(files.map(file => file.replace(/\.json$/, "")))].filter(id => id !== "_list" && !icons.includes(id)).sort())
+    .catch(error => { itemList = undefined; throw error; });
 
 function canvas(width: number, height: number) {
     const element = document.createElement("canvas");
@@ -66,12 +67,11 @@ function capture(source: HTMLCanvasElement, output: RunOptions["output"]) {
 async function pass(renderer: Renderer, options: RunOptions, ids: string[], skins: string[], timing?: Timing) {
     const { scene } = renderer, camera = renderer.camera as OrthographicCamera;
     const captured: Output[] = [], failed: Failure[] = [], pending: Promise<void>[] = [];
-    let next = 0, first = Infinity, last = 0, kept: SceneObject | undefined;
+    let next = 0, first = Infinity, kept: SceneObject | undefined;
     function finish(index: number, output: Output, encoding: number) {
         const end = performance.now();
         timing?.add("encode", encoding, end);
         first = Math.min(first, end);
-        last = Math.max(last, end);
         captured[index] = output;
     }
     function fail(index: number, error: unknown) {
@@ -121,7 +121,7 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
     const start = performance.now();
     await Promise.all(Array.from({ length: Math.min(options.loads, ids.length) }, load));
     await Promise.all(pending);
-    const end = last || performance.now();
+    const end = performance.now();
     const programs = renderer.renderer.info.programs?.length ?? 0;
     kept?.dispose();
     return { captured, failed: failed.filter(Boolean), start, end, totalMs: end - start,
