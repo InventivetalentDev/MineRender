@@ -10,6 +10,8 @@ interface SkinState {
     capeFile: string;
     model: "auto" | "classic" | "slim";
     layout: "auto" | "modern" | "legacy";
+    ears: boolean;
+    upsideDown: boolean;
     capeLayout: CapeLayout;
     pose: string;
     hiddenParts: string[];
@@ -52,7 +54,7 @@ let activeCurrent: (() => boolean) | undefined;
 const app = new Playground<SkinState>({
     title: "Player skins",
     defaults: {
-        skin: "inventivetalent", skinFile: "", cape: "", capeFile: "", model: "auto", layout: "auto",
+        skin: "inventivetalent", skinFile: "", cape: "", capeFile: "", model: "auto", layout: "auto", ears: false, upsideDown: false,
         capeLayout: "minecraft", pose: "neutral", hiddenParts: [], hiddenOverlays: [],
         armor: { head: "", chest: "", legs: "", feet: "" }, armorColor: "", trimPattern: "", trimMaterial: "iron", glint: false, standalone: false
     },
@@ -66,7 +68,9 @@ const app = new Playground<SkinState>({
             label: "Trimmed netherite",
             state: { armor: { head: "netherite", chest: "netherite", legs: "netherite", feet: "netherite" }, trimPattern: "silence", trimMaterial: "gold", glint: true }
         },
-        leather: { label: "Dyed leather", state: { armor: { head: "leather", chest: "leather", legs: "leather", feet: "leather" }, armorColor: "#3c44aa" } }
+        leather: { label: "Dyed leather", state: { armor: { head: "leather", chest: "leather", legs: "leather", feet: "leather" }, armorColor: "#3c44aa" } },
+        ears: { label: "deadmau5 ears", state: { skin: "deadmau5", ears: true } },
+        upside_down: { label: "Upside down (Dinnerbone)", state: { skin: "Dinnerbone", upsideDown: true } }
     },
     async load(ctx, state) {
         validateState(state);
@@ -74,7 +78,9 @@ const app = new Playground<SkinState>({
         if (!skinSource) throw new Error("Enter a player name, UUID, or skin URL, or choose a PNG.");
         const object = new SkinObject({
             slim: state.model === "auto" ? undefined : state.model === "slim",
-            legacy: state.layout === "auto" ? undefined : state.layout === "legacy"
+            legacy: state.layout === "auto" ? undefined : state.layout === "legacy",
+            ears: state.ears,
+            upsideDown: state.upsideDown
         });
         object.scene = ctx.renderer.scene;
         ctx.onCleanup(() => object.dispose());
@@ -118,7 +124,9 @@ const app = new Playground<SkinState>({
     code(state) {
         const options = {
             ...(state.model !== "auto" ? { slim: state.model === "slim" } : {}),
-            ...(state.layout !== "auto" ? { legacy: state.layout === "legacy" } : {})
+            ...(state.layout !== "auto" ? { legacy: state.layout === "legacy" } : {}),
+            ...(state.ears ? { ears: true } : {}),
+            ...(state.upsideDown ? { upsideDown: true } : {})
         };
         const source = (value: string, filename: string, cape = false) => filename ? `/* ${filename} */ localPngUrl`
             : /^https?:\/\//i.test(value) ? JSON.stringify(value)
@@ -151,6 +159,9 @@ app.controls.innerHTML = `
         <select id="skin-model"><option value="auto">Detect</option><option value="classic">Classic</option><option value="slim">Slim</option></select>
         <label for="skin-layout">Texture layout</label>
         <select id="skin-layout"><option value="auto">Detect</option><option value="modern">64 × 64</option><option value="legacy">64 × 32</option></select>
+        <label><input id="skin-ears" type="checkbox"> Ears</label>
+        <label><input id="skin-upside-down" type="checkbox"> Upside down</label>
+        <p class="control-note">Minecraft shows ears only for deadmau5, and turns players named Dinnerbone or Grumm upside down.</p>
     </fieldset>
     <fieldset><legend>Cape</legend>
         <label for="cape-input">Player name, UUID, or PNG URL</label><input id="cape-input" type="text" autocomplete="off" placeholder="None">
@@ -187,7 +198,7 @@ function update(patch: Partial<SkinState>) { void app.update(patch); }
 function validateState(state: SkinState) {
     if (![state.skin, state.skinFile, state.cape, state.capeFile, state.armorColor, state.trimPattern, state.trimMaterial].every(value => typeof value === "string")
         || typeof state.armor !== "object" || !slots.every(slot => typeof state.armor?.[slot] === "string")
-        || typeof state.glint !== "boolean" || typeof state.standalone !== "boolean"
+        || ![state.ears, state.upsideDown, state.glint, state.standalone].every(value => typeof value === "boolean")
         || !["auto", "classic", "slim"].includes(state.model) || !["auto", "modern", "legacy"].includes(state.layout)
         || !["minecraft", "optifine", "labymod"].includes(state.capeLayout) || !Object.prototype.hasOwnProperty.call(poses, state.pose)
         || ![state.hiddenParts, state.hiddenOverlays].every(values => Array.isArray(values) && values.every(value => typeof value === "string"))) {
@@ -262,6 +273,8 @@ function syncControls(state: SkinState) {
     }
     select("skin-model").value = state.model;
     select("skin-layout").value = state.layout;
+    input("skin-ears").checked = state.ears;
+    input("skin-upside-down").checked = state.upsideDown;
     select("cape-type").value = state.capeLayout;
     select("skin-pose").value = state.pose;
     for (const slot of slots) select(`armor-${slot}`).value = state.armor[slot];
@@ -293,6 +306,8 @@ for (const kind of ["skin", "cape"] as const) {
 }
 select("skin-model").addEventListener("change", () => update({ model: select("skin-model").value as SkinState["model"] }));
 select("skin-layout").addEventListener("change", () => update({ layout: select("skin-layout").value as SkinState["layout"] }));
+input("skin-ears").addEventListener("change", () => update({ ears: input("skin-ears").checked }));
+input("skin-upside-down").addEventListener("change", () => update({ upsideDown: input("skin-upside-down").checked }));
 select("cape-type").addEventListener("change", () => update({ capeLayout: select("cape-type").value as CapeLayout }));
 select("skin-pose").addEventListener("change", () => {
     const pose = select("skin-pose").value;
