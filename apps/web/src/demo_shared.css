@@ -74,7 +74,8 @@ body.playground {
     .playground.controls-hidden { grid-template-rows: minmax(0, 1fr); }
 }
 
-body.playground-index { overflow: auto; height: auto; min-height: 100%; background: #14191f; color: #ecf1f5; font: 16px/1.6 system-ui, sans-serif; }
+html:has(> body.playground-index) { overflow: auto; height: auto; }
+body.playground-index { overflow: visible; height: auto; min-height: 100%; background: #14191f; color: #ecf1f5; font: 16px/1.6 system-ui, sans-serif; }
 .playground-index * { box-sizing: border-box; }
 .playground-index main { max-width: 1240px; margin: 0 auto; padding: 48px 24px 64px; }
 .playground-index h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 12px 0 24px; }
