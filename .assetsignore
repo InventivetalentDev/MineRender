@@ -1,0 +1,7 @@
+# Upload only the files that published V1 bundles and script tags load from minerender.org.
+/*
+!/dist/
+!/res/
+/res/*
+!/res/idsToNames.json
+!/res/models/
