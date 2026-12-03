@@ -21,8 +21,15 @@ const log = logger("AssetLoader");
 /** Loads assets from a shared, ordered registry of hosted sources and resource packs. */
 export class AssetLoader {
 
+    private static root = DEFAULT_ROOT;
+    private static sourceRevision = 0;
+
     /** Default asset base URL. Use {@link setVersion} to select a Minecraft version. */
-    static ROOT: string = DEFAULT_ROOT;
+    public static get ROOT(): string { return this.root; }
+    public static set ROOT(root: string) {
+        if (root !== this.root) this.sourceRevision++;
+        this.root = root;
+    }
 
     private static sources: AssetSourceReference[] | undefined;
 
@@ -32,10 +39,13 @@ export class AssetLoader {
 
     private static set _SOURCES(sources: AssetSourceReference[]) {
         this.sources = sources;
+        this.sourceRevision++;
     }
 
     /** Used when a registered source cannot identify its content, so nothing persists past this session. */
     private static readonly SESSION_SCOPE = `session:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+    private static readonly sessionSourceIds = new WeakMap<AssetSource, string>();
+    private static nextSessionSourceId = 0;
 
     public static get version(): string {
         return this.ROOT.substring(this.ROOT.lastIndexOf("/") + 1);
@@ -48,6 +58,7 @@ export class AssetLoader {
         const index = this._SOURCES.findIndex(s => s.key === "mcassets");
         if (index !== -1) {
             this._SOURCES[index] = { key: "mcassets", source };
+            this.sourceRevision++;
         } else {
             this.addSource("mcassets", source);
         }
@@ -62,9 +73,15 @@ export class AssetLoader {
     public static get persistentScope(): string {
         const parts: string[] = [];
         for (const { key, source } of this._SOURCES) {
-            const id = source.cacheId;
+            let id = source.cacheId;
             if (key === "mcassets" && id === `hosted:${this.ROOT}`) continue;
-            if (id === undefined) return this.SESSION_SCOPE;
+            if (id === undefined) {
+                id = this.sessionSourceIds.get(source);
+                if (id === undefined) {
+                    id = `${this.SESSION_SCOPE}:${++this.nextSessionSourceId}`;
+                    this.sessionSourceIds.set(source, id);
+                }
+            }
             parts.push(`${key}=${id}`);
         }
         return parts.join("|");
@@ -74,6 +91,12 @@ export class AssetLoader {
     public static persistentKey(key: string): string {
         const scope = this.persistentScope;
         return scope ? `${scope}\n${key}` : key;
+    }
+
+    /** @internal */
+    public static trackSources(): () => boolean {
+        const revision = this.sourceRevision;
+        return () => this.sourceRevision === revision;
     }
 
     /**
@@ -92,6 +115,7 @@ export class AssetLoader {
         }
 
         this._SOURCES.unshift({key, source});
+        this.sourceRevision++;
         log.info("Added AssetSource", key);
     }
 
@@ -101,6 +125,7 @@ export class AssetLoader {
         if (index != -1) {
             const spliced = this._SOURCES.splice(index, 1);
             if (spliced.length > 0) {
+                this.sourceRevision++;
                 return spliced[0].source;
             }
         }

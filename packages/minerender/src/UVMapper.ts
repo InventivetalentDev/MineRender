@@ -205,7 +205,7 @@ export class UVMapper {
 
     /** Returns the shared atlas for a keyed, merged model, creating it on first use. */
     public static async getAtlas(model: Model): Promise<Maybe<TextureAtlas>> {
-        const keyStr = model.key!.serialize();
+        const keyStr = model.key!.serialize() + JSON.stringify([model.textures, model.elements]);
         return Caching.modelTextureAtlasCache.get(keyStr, k => {
             return this.createAtlas(model);
         })
@@ -295,10 +295,10 @@ export class UVMapper {
         const textureMap: { [key: string]: Maybe<WrappedImage>; } = {};
         const metaMap: { [key: string]: Maybe<MinecraftTextureMeta>; } = {};
         const model = {...originalModel};
-        // Merged models share element objects with their cached parents (cube, cube_all, ...), so the
-        // baked UVs below must go onto this atlas's own copies, not onto objects other atlases read.
+        // Merged models share elements with their cached parents. Keep mapped UVs and fallback face
+        // UVs on atlas copies so loading an atlas leaves its cache key stable.
         if (originalModel.elements) {
-            model.elements = originalModel.elements.map(element => ({ ...element }));
+            model.elements = originalModel.elements.map(element => ({ ...element, faces: { ...element.faces } }));
         }
         const isItemModel = !("elements" in model);
 
@@ -489,7 +489,7 @@ export class UVMapper {
                     }
                     for (let faceIndex = 0; faceIndex < CUBE_FACES.length; faceIndex++) {
                         let faceName = CUBE_FACES[faceIndex];
-                        let face = element.faces[faceName];
+                        const face = element.faces[faceName];
                         if (!face) {
                             // set uv transparent
                             this.setCubeFaceUvInArray(uv, faceIndex * 4, [0, 1, 8 / size, (size - 8) / size])
@@ -497,8 +497,9 @@ export class UVMapper {
                         }
                         // Keep the missing-texture UVs when no texture is referenced.
                         if (!face.texture) continue;
+                        const faceUv = face.uv ?? this.getFallbackUv(element, faceName);
                         if (!face.uv) {
-                            face.uv = this.getFallbackUv(element, faceName);
+                            element.faces[faceName] = { ...face, uv: faceUv };
                         }
 
                         const faceTexture = face.texture.substr(1); // remove #
@@ -507,7 +508,7 @@ export class UVMapper {
 
                         let texPosV = new Vector2(texPosition[0], texPosition[1]);
 
-                        const [tl, tr, bl, br] = this.expandAndRotateMcUvs(face.uv, face.rotation, texSize[0], texSize[1]);
+                        const [tl, tr, bl, br] = this.expandAndRotateMcUvs(faceUv, face.rotation, texSize[0], texSize[1]);
 
                         // move to atlas position
                         tl.add(texPosV);

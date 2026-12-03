@@ -104,7 +104,7 @@ export class Models {
             };
             const model = await load(this.selectItemModel(result.asset.model, key, preview));
             return model;
-        });
+        }, AssetLoader.trackSources());
         const restore = (model: ItemModel): ItemModel => ({
             ...model, key: Object.assign(new AssetKey("", ""), model.key),
             ...(model.parts && { parts: model.parts.map(restore) })
@@ -370,7 +370,7 @@ export class Models {
         return Caching.rawModelCache.get(keyStr, k => {
             return this.PERSISTENT_CACHE.getOrLoad(AssetLoader.persistentKey(keyStr), k1 => {
                 return AssetLoader.get<Model>(key, AssetParser.MODEL);
-            })
+            }, AssetLoader.trackSources());
         }).then(asset => {
             if (asset) {
                 asset.key = key;

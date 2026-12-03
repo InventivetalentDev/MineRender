@@ -1,7 +1,9 @@
 import test from "ava";
 import { BoxGeometry, Float32BufferAttribute } from "three";
 import { Env, EnvProvider } from "../src/Env";
+import { AssetKey } from "../src/assets/AssetKey";
 import { ModelTextures } from "../src/assets/ModelTextures";
+import { Caching } from "../src/cache/Caching";
 import { UVMapper } from "../src/UVMapper";
 import { WrappedImage } from "../src/WrappedImage";
 import type { Model } from "../src/model/Model";
@@ -109,6 +111,38 @@ test.serial("atlases bake UVs onto their own element copies, not onto elements s
     t.is(shared[0].mappedUv, undefined);
     t.deepEqual(first.model.elements![0].mappedUv, firstUv);
     t.notDeepEqual(second.model.elements![0].mappedUv, firstUv);
+});
+
+for (const changed of ["textures", "elements"]) {
+    test.serial(`models with the same key and different ${changed} get separate atlases`, async t => {
+        stubTextures(t);
+        t.teardown(() => Caching.clear());
+        const model: Model = {
+            key: AssetKey.parse("models", "minecraft:block/stone"),
+            textures: { side: "block/stone" },
+            elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: { east: { texture: "#side", uv: [0, 0, 16, 16] } } }]
+        };
+        const changedModel: Model = changed === "textures"
+            ? { ...model, textures: { side: "block/dirt" } }
+            : { ...model, elements: [{ ...model.elements![0], to: [8, 16, 16] }] };
+
+        t.not(await UVMapper.getAtlas(model), await UVMapper.getAtlas(changedModel));
+    });
+}
+
+test.serial("faces without UVs reuse the same atlas and keep the original face unchanged", async t => {
+    stubTextures(t);
+    t.teardown(() => Caching.clear());
+    const model: Model = {
+        key: AssetKey.parse("models", "minecraft:block/stone"),
+        textures: { side: "block/stone" },
+        elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: { east: { texture: "#side" } } }]
+    };
+    const first = (await UVMapper.getAtlas(model))!;
+
+    t.is(await UVMapper.getAtlas(model), first);
+    t.deepEqual(first.model.elements![0].faces.east?.uv, [0, 0, 16, 16]);
+    t.is(model.elements![0].faces.east?.uv, undefined);
 });
 
 test.serial("atlas bounds preserve narrow crops and constrain missing faces", async t => {
