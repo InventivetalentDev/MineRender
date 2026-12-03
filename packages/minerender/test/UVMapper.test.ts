@@ -160,6 +160,22 @@ test.serial("atlas keys ignore other element data, which may refer back to the m
     t.is(await UVMapper.getAtlas({ ...model, elements: [{ ...element, metadata: {} } as typeof element] }), atlas);
 });
 
+test.serial("atlas keys read each field only where it is declared", async t => {
+    stubTextures(t);
+    t.teardown(() => Caching.clear());
+    const model = (rotation?: 0 | 90): Model => {
+        const face = { texture: "#side", rotation };
+        const element = { from: [0, 0, 0] as [number, number, number], to: [16, 16, 16] as [number, number, number], faces: { east: face } };
+        // `origin` belongs to an element's rotation, not to a face.
+        Object.assign(face, { origin: element });
+        return { key: AssetKey.parse("models", "minecraft:block/stone"), textures: { side: "block/stone" }, elements: [element] };
+    };
+
+    const atlas = await UVMapper.getAtlas(model());
+    t.is(await UVMapper.getAtlas(model()), atlas);
+    t.not(await UVMapper.getAtlas(model(90)), atlas);
+});
+
 test.serial("faces provided through getters are mapped and distinguish atlases", async t => {
     stubTextures(t);
     t.teardown(() => Caching.clear());

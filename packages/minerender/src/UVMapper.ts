@@ -35,13 +35,24 @@ const FACE_UV_AXES: Record<CubeFace, [Vector3, Vector3]> = {
     north: [new Vector3(-1, 0, 0), new Vector3(0, -1, 0)]
 };
 
-// Element fields that distinguish atlases. The type requires an entry for every declared field.
-const ATLAS_KEY_FIELDS: Record<Exclude<keyof ModelElement | keyof ElementRotation | keyof ElementFace, "mappedUv">, true> = {
-    from: true, to: true, shade: true, faces: true,
-    rotation: true, origin: true, axis: true, angle: true, rescale: true,
-    uv: true, texture: true, cullface: true, tintindex: true
-};
-const ATLAS_KEY_PROPERTIES = [...Object.keys(ATLAS_KEY_FIELDS), ...CUBE_FACES];
+// The types require every declared field.
+type AtlasKeyFields<T> = Record<Exclude<keyof T, "mappedUv">, unknown>;
+
+/** Reads only the declared fields of an element, because caller-supplied ones can carry other data, which may not be serializable. */
+function atlasKeyElement({ from, to, shade, rotation, faces }: ModelElement) {
+    return {
+        from, to, shade,
+        rotation: rotation && {
+            origin: rotation.origin, axis: rotation.axis, angle: rotation.angle, rescale: rotation.rescale
+        } satisfies AtlasKeyFields<ElementRotation>,
+        faces: CUBE_FACES.map(name => {
+            const face = faces[name];
+            return face && {
+                uv: face.uv, texture: face.texture, cullface: face.cullface, rotation: face.rotation, tintindex: face.tintindex
+            } satisfies AtlasKeyFields<ElementFace>;
+        })
+    } satisfies AtlasKeyFields<ModelElement>;
+}
 
 /*
  * - Minecraft Block UVs are from the top-left to bottom-right
@@ -214,8 +225,7 @@ export class UVMapper {
 
     /** Returns the shared atlas for a keyed, merged model, creating it on first use. */
     public static async getAtlas(model: Model): Promise<Maybe<TextureAtlas>> {
-        // Elements of caller-supplied models can carry other data, which may not be serializable.
-        const keyStr = model.key!.serialize() + JSON.stringify(model.textures) + JSON.stringify(model.elements, ATLAS_KEY_PROPERTIES);
+        const keyStr = model.key!.serialize() + JSON.stringify([model.textures, model.elements?.map(atlasKeyElement)]);
         return Caching.modelTextureAtlasCache.get(keyStr, k => {
             return this.createAtlas(model);
         })
