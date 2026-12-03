@@ -32,8 +32,8 @@ h2 { font-size: 13px; letter-spacing: .025em; margin: 0 0 13px; font-weight: 650
 .editor-check { display: flex; align-items: center; gap: 6px; margin: 9px 0; font-size: 12px; }
 input[type="checkbox"] { accent-color: #86bf98; }
 .wide { width: 100%; }
-.scene-list-section { flex: 1; min-height: 120px; }
-#objects { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.scene-list-section { flex: 1; min-height: 220px; display: flex; flex-direction: column; }
+#objects { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; min-height: 0; overflow-y: auto; }
 .object-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 38px; width: 100%; align-items: center; gap: 4px; padding: 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; }
 .object-row[aria-selected="true"] { background: #2a3d33; border-color: #4d6c58; }
 .object-select { padding: 5px 2px; font-size: 10px; text-transform: uppercase; color: #b7c0ce; }
