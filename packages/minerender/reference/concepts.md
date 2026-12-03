@@ -88,7 +88,7 @@ const images = new ImageRenderer();
 const controller = new AbortController();
 let url: string | undefined;
 const pending = images.render([{ item: "minecraft:item/diamond", size: [16, 16] }], {
-    size: [96, 96],
+    size: [100, 100],
     frame: [-2, -2, 20, 20],
     signal: controller.signal
 });
@@ -117,6 +117,22 @@ const tooltip = await images.render(layers, { scale: 4, priority: 10 });
 - Meshes, lines, and GUI slots count when content is fitted into the image. Set a `frame` for points or sprites.
 - The app creates and revokes object URLs and calls `images.dispose()` when it finishes with the renderer.
 - Images are orthographic PNGs.
+
+### Sharp edges on flat items
+
+Choose a size with a whole number of image pixels per GUI pixel, such as 100 pixels for a frame of 20. Otherwise, the edges of flat items fall inside an image pixel, and antialiasing gives them a partly transparent rim. If you can't choose such a size, supply a renderer without antialiasing. The setting applies to every image of that renderer, so blocks, entities, and skins get stepped outlines.
+
+```ts
+import { ImageRenderer, Renderer } from "minerender";
+
+const renderer = new Renderer({
+    ...ImageRenderer.RENDERER_OPTIONS,
+    render: { ...ImageRenderer.RENDERER_OPTIONS.render, antialias: false }
+});
+const images = new ImageRenderer(renderer);
+```
+
+When you finish, dispose `images` first and then `renderer`.
 
 ## Video export
 
