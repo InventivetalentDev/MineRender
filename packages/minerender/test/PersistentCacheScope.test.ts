@@ -1,6 +1,6 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
 import test from "ava";
-import { AssetKey, AssetLoader, AssetParser, AssetSource, BlockStates, Caching, HostedAssetSource, shutdown } from "../src";
+import { AssetKey, AssetLoader, AssetParser, AssetSource, BlockStates, Caching, HostedAssetSource, Models, shutdown } from "../src";
 import { ArchiveAssetSource } from "../src/assets/source/archive/ArchiveAssetSource";
 import { PersistentCache } from "../src/cache/PersistentCache";
 import type { ArchiveProxy } from "../src/assets/source/archive/ArchiveProxy";
@@ -57,13 +57,17 @@ test.serial("added sources scope persistent keys by their content identity", t =
     t.is(AssetLoader.persistentKey("asset"), "asset");
 });
 
-test.serial("a source without a content identity confines persisted entries to the session", t => {
-    AssetLoader.addSource("anonymous", new StubSource(undefined));
+test.serial("each source without a content identity has its own scope", t => {
+    const source = new StubSource(undefined);
+    AssetLoader.addSource("anonymous", source);
     const scope = AssetLoader.persistentScope;
-    t.regex(scope, /^session:/);
+    t.regex(scope, /^anonymous=session:/);
     t.is(AssetLoader.persistentScope, scope);
     AssetLoader.addSource("pack", new StubSource("archive:pack"));
-    t.is(AssetLoader.persistentScope, scope);
+    t.is(AssetLoader.persistentScope, `pack=archive:pack|${scope}`);
+    AssetLoader.removeSource("anonymous");
+    AssetLoader.addSource("anonymous", source);
+    t.is(AssetLoader.persistentScope, `${scope}|pack=archive:pack`);
 });
 
 test.serial("archive sources identify themselves through their proxy", t => {
@@ -98,3 +102,104 @@ test.serial("blockstates loaded through a pack do not persist under the vanilla 
     t.is((vanilla!.variants![""] as { model: string }).model, "block/stone");
     t.is(await AssetLoader.get(key, AssetParser.BLOCKSTATE) !== undefined, true);
 });
+
+test.serial("replacing an anonymous source loads its own blockstate and stores neither", async t => {
+    const originalCache = BlockStates["_persistentCache"];
+    const cache = new MemoryCache();
+    BlockStates["_persistentCache"] = cache;
+    t.teardown(() => { BlockStates["_persistentCache"] = originalCache; });
+
+    const key = AssetKey.parse("blockstates", "minecraft:stone");
+    const first = { variants: { "": { model: "block/first" } } };
+    const second = { variants: { "": { model: "block/second" } } };
+    AssetLoader.addSource("pack", new StubSource(undefined, first));
+    t.is(await BlockStates.get(key), first);
+
+    AssetLoader.addSource("pack", new StubSource(undefined, second));
+    Caching.clear();
+    t.is(await BlockStates.get(key), second);
+    t.deepEqual(await cache.keys(), []);
+});
+
+function deferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>(done => { resolve = done; });
+    return { promise, resolve };
+}
+
+for (const { name, owner, load, asset } of [
+    { name: "blockstate", owner: BlockStates, load: () => BlockStates.get(AssetKey.parse("blockstates", "minecraft:stone")), asset: { variants: {} } },
+    { name: "raw model", owner: Models, load: () => Models.getRaw(AssetKey.parse("models", "minecraft:block/stone")), asset: { textures: { all: "block/stone" } } },
+    { name: "item model", owner: Models, load: () => Models.getMerged(AssetKey.parse("models", "minecraft:item/stone")), asset: { model: { type: "minecraft:empty" } } },
+]) {
+    for (const remove of [false, true]) {
+        test.serial(`${name} skips persistence when a pack is ${remove ? "added and removed" : "added"} during the load`, async t => {
+            const cache = new MemoryCache();
+            const originalCache = owner["_persistentCache"];
+            owner["_persistentCache"] = cache;
+            t.teardown(() => { owner["_persistentCache"] = originalCache; });
+
+            const cacheRead = deferred();
+            const resumeCache = deferred();
+            const packRead = deferred();
+            const resumePack = deferred();
+            cache.get = async () => {
+                cacheRead.resolve();
+                await resumeCache.promise;
+                return undefined as never;
+            };
+            const pack = new StubSource("archive:pack", asset);
+            const readPack = pack.get.bind(pack);
+            pack.get = async <T extends MinecraftAsset>() => {
+                packRead.resolve();
+                await resumePack.promise;
+                return readPack<T>();
+            };
+
+            const loading = load();
+            await cacheRead.promise;
+            AssetLoader.addSource("pack", pack);
+            resumeCache.resolve();
+            await packRead.promise;
+            if (remove) AssetLoader.removeSource("pack");
+            resumePack.resolve();
+
+            t.truthy(await loading);
+            t.deepEqual(await cache.keys(), []);
+        });
+    }
+}
+
+for (const { name, change } of [
+    { name: "a pack is removed", change: () => { AssetLoader.removeSource("pack"); } },
+    { name: "the version changes and is restored", change: () => {
+        const version = AssetLoader.version;
+        AssetLoader.setVersion("1.20.4");
+        AssetLoader.setVersion(version);
+    } },
+]) {
+    test.serial(`raw model skips persistence when ${name} during the load`, async t => {
+        const cache = new MemoryCache();
+        const originalCache = Models["_persistentCache"];
+        Models["_persistentCache"] = cache;
+        t.teardown(() => { Models["_persistentCache"] = originalCache; });
+
+        const cacheRead = deferred();
+        const resumeCache = deferred();
+        cache.get = async () => {
+            cacheRead.resolve();
+            await resumeCache.promise;
+            return undefined as never;
+        };
+        AssetLoader.addSource("lower", new StubSource("archive:lower", { textures: { all: "block/stone" } }));
+        AssetLoader.addSource("pack", new StubSource("archive:pack", { textures: { all: "block/stone" } }));
+
+        const loading = Models.getRaw(AssetKey.parse("models", "minecraft:block/stone"));
+        await cacheRead.promise;
+        change();
+        resumeCache.resolve();
+
+        t.truthy(await loading);
+        t.deepEqual(await cache.keys(), []);
+    });
+}

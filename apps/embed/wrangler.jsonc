@@ -3,8 +3,8 @@
     "name": "minerender-embed",
     "compatibility_date": "2026-10-08",
     "routes": [
-        { "pattern": "beta.minerender.org/embed", "zone_name": "minerender.org" },
-        { "pattern": "beta.minerender.org/embed/*", "zone_name": "minerender.org" }
+        { "pattern": "minerender.org/embed", "zone_name": "minerender.org" },
+        { "pattern": "minerender.org/embed/*", "zone_name": "minerender.org" }
     ],
     "assets": {
         "directory": "./dist",

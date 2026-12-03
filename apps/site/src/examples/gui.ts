@@ -307,7 +307,7 @@ export const guis: ExampleGroup = {
     id: "guis",
     title: "GUIs",
     lead: "Inventory screens, HUD elements, tooltips and crafting recipes built from texture crops, bitmap and Unihex text and item models, rendered flat with an orthographic camera.",
-    playgrounds: [{ url: "https://beta.minerender.org/demo/gui/", label: "GUI playground" }],
+    playgrounds: [{ url: "https://minerender.org/demo/gui/", label: "GUI playground" }],
     examples: [chest, hotbar, recipe, layouts],
     notes: [
         "Item layers draw stack counts and durability bars from their context; durability falls back to the selected version's vanilla value. Set decorations to false to hide both.",

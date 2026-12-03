@@ -68,7 +68,7 @@ export class BlockStates {
         return Caching.blockStateCache.get(keyStr, k => {
             return this.PERSISTENT_CACHE.getOrLoad(AssetLoader.persistentKey(keyStr), k1 => {
                 return AssetLoader.get<BlockState>(key, AssetParser.BLOCKSTATE);
-            })
+            }, AssetLoader.trackSources());
         }).then(asset => {
             if (asset) {
                 asset.key = key;
