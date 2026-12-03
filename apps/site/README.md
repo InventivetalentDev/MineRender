@@ -17,14 +17,14 @@ The site is static and deploys as a Cloudflare Worker with assets only (`wrangle
 
 ### V1 paths on minerender.org
 
-Published V1 bundles, iframes, and script tags use fixed `https://minerender.org` URLs, so `minerender.org` keeps its V1 origin. The V2 Workers run on routes in front of it. The `minerender-v1-dist` Worker serves the bundles at `/dist/*` and deploys from `master`. These paths have more specific Cloudflare routes without a Worker and still reach the V1 origin:
+Published V1 bundles, iframes, and script tags use fixed `https://minerender.org` URLs, so `minerender.org` keeps its V1 origin. The V2 Workers run on routes in front of it. The `minerender-v1-dist` Worker deploys from `master` and serves `/dist/*`, `/res/models/*`, and `/res/idsToNames.json`. These paths have more specific Cloudflare routes without a Worker and still reach the V1 origin:
 
-- Assets: `/res/*`, `/img/*`, `/js/*`
+- Assets: the rest of `/res/*`, `/img/*`, `/js/*`
 - Pages: `/embed/skin*`, `/embed/model*`, `/demo/model*`, `/test/*`
 - Endpoints: `/nameToUuid.php*`, `/stats.php*`, `/CORSpipe.php*`
 - Verification files: `/.well-known/*`, `/ads.txt`, `/keybase.txt`
 
-V2 files under `/dist/` or these paths are never served. Add the route for a V1 path before a V2 route that covers it. The V1 website is at [v1.minerender.org](https://v1.minerender.org).
+V2 files under any of these V1 paths are never served. Add the route for a V1 path before a V2 route that covers it. The V1 website is at [v1.minerender.org](https://v1.minerender.org).
 
 ## Layout
 
