@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Image benchmark | MineRender</title>
+    <link rel="stylesheet" href="../../demo_shared.css">
+    <style>
+        html { height: auto; min-height: 100%; overflow: auto; color-scheme: dark; }
+        form, .sets, #images { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+        input[type=number] { width: 5em; }
+        .results { overflow-x: auto; }
+        th, td { padding: 4px 8px; white-space: nowrap; text-align: left; }
+        #images img { max-width: 100%; }
+        textarea { box-sizing: border-box; width: 100%; }
+    </style>
+</head>
+<body class="playground-index">
+    <main>
+        <a href="../../">All playgrounds</a>
+        <h1>Image benchmark</h1>
+        <p>Cache settings leave the browser’s HTTP cache in place.</p>
+        <form id="image-benchmark">
+            <label>Content <select name="content"><option>icons</option><option>tooltips</option><option>skins</option></select></label>
+            <label>Count <input name="count" type="number" min="1" value="24" required></label>
+            <label>Source <select name="source"><option>vanilla</option><option>pack</option></select></label>
+            <label>Cache <select name="cache"><option>cold</option><option>stored</option><option>memory</option></select></label>
+            <label>Concurrent loads <input name="loads" type="number" min="1" value="1" required></label>
+            <label>Pack reader <select name="reader"><option>queue</option><option>direct</option></select></label>
+            <label>Output <select name="output"><option>toDataURL</option><option>toBlob</option><option>canvas</option><option>imageBitmap</option></select></label>
+            <label><input name="keepPrograms" type="checkbox"> Keep programs</label>
+            <button type="submit">Run</button>
+        </form>
+        <p class="sets">
+            <button type="button" data-set="split">Split</button><button type="button" data-set="reader">Reader</button>
+            <button type="button" data-set="programs">Programs</button><button type="button" data-set="outputs">Outputs</button>
+            <button type="button" data-set="loads">Loads</button><button type="button" data-set="memory">Memory</button>
+            <button type="button" id="verify">Check outputs</button>
+        </p>
+        <p id="status" role="status">Ready.</p>
+        <p id="summary" role="status"></p>
+        <div class="results" role="region" aria-label="Benchmark results" tabindex="0">
+            <table>
+                <thead><tr><th>Options</th><th>Total (ms)</th><th>Per image (ms)</th><th>Longest task (ms)</th>
+                    <th>Queue wait</th><th>Network</th><th>Blob fetch</th><th>ZIP</th><th>Stored reads</th><th>Stored writes</th>
+                    <th>Image decode</th><th>Atlas</th><th>Shader</th><th>Draw</th><th>Encode</th><th>Encode blocking</th>
+                    <th>Programs linked</th><th>Failed</th><th>Blank</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <h2>Latest images</h2>
+        <div id="images"></div>
+        <label for="results">Results JSON</label>
+        <textarea id="results" rows="8" readonly></textarea>
+    </main>
+    <script type="module" src="script.bundle.js"></script>
+</body>
+</html>

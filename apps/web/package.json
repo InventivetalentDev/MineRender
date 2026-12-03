@@ -22,6 +22,7 @@
   },
   "homepage": "https://minerender.org",
   "dependencies": {
+    "@zip.js/zip.js": "^2.7.31",
     "minerender": "workspace:*",
     "three": "^0.186.1"
   },

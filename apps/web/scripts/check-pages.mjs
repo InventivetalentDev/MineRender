@@ -93,6 +93,10 @@ async function visit(url, name) {
             const result = await page.evaluate(() => window.transparencyTest);
             status = await page.$eval("#summary", element => element.textContent ?? "");
             if (result?.error) problems.add(result.error);
+        } else if (await page.$("#image-benchmark")) {
+            await page.evaluate(() => window.imageBenchmark.verify());
+            status = await page.$eval("#summary", element => element.textContent ?? "");
+            if (!/^PASS:/.test(status)) problems.add(status);
         } else {
             await new Promise(resolve => setTimeout(resolve, 3000));
             status = (await page.evaluate(() => document.body.innerText)).split("\n").find(line => /PASS|FAIL/.test(line)) ?? "(no status)";
