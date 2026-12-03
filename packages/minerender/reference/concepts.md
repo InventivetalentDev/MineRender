@@ -104,7 +104,7 @@ if (!controller.signal.aborted) {
 }
 ```
 
-Set `scale` on its own for a tooltip that grows with its contents. A higher `priority` moves the tooltip ahead of lower-priority requests waiting to load.
+Set `scale` on its own for a tooltip that grows with its contents. A higher `priority` loads, draws, and encodes the tooltip ahead of lower-priority images, including those that are already loading. The first tooltip also loads its font and sprites, which competes with the icons that are loading. To avoid that, render a tooltip and wait for it before you request the icons; they then start that much later.
 
 ```ts
 const layers = await GuiHelper.tooltip(["Diamond"]);
