@@ -13,6 +13,7 @@ import { SceneExporter, SceneGLTFExportOptions } from "../export/SceneExporter";
 import type { PLYExporterOptions } from "three/examples/jsm/exporters/PLYExporter.js";
 import { trimCanvas } from "../canvas/trimCanvas";
 import { VideoExporter, VideoExportOptions } from "../export/VideoExporter";
+import { base64ToBytes } from "../util/_internal/base64";
 import { logger } from "../util/log";
 
 const log = logger("Renderer");
@@ -638,9 +639,18 @@ export class Renderer implements Disposable {
         return this.captureImageCanvas(trim).toDataURL(mime, quality);
     }
 
-    /** Like {@link toImage}, but returns the image as a Blob. */
-    public async toBlob(trim: boolean = false, mime: string = "image/png", quality?: number): Promise<Blob> {
+    /**
+     * Like {@link toImage}, but returns the image as a Blob.
+     * Chrome encodes PNGs only while the page is idle, so a busy page can delay them by up to a second.
+     * With `immediate`, the image is encoded before this call returns, which blocks the page for that time.
+     */
+    public async toBlob(trim: boolean = false, mime: string = "image/png", quality?: number, immediate: boolean = false): Promise<Blob> {
         const canvas = this.captureImageCanvas(trim);
+        if (immediate) {
+            const [header, data] = canvas.toDataURL(mime, quality).split(",");
+            if (!data) throw new Error("Canvas failed to encode an image");
+            return new Blob([base64ToBytes(data)], { type: header.slice("data:".length, -";base64".length) });
+        }
         return new Promise((resolve, reject) => {
             canvas.toBlob(blob => {
                 if (blob) resolve(blob);

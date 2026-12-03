@@ -160,3 +160,20 @@ test.serial("toBlob draws and reads in the same task and passes encoding options
     renderer["_disposed"] = true;
     await t.throwsAsync(renderer.toBlob(), { message: "Cannot export an image from a disposed renderer" });
 });
+
+test.serial("an immediate toBlob encodes before it returns", async t => {
+    const { renderer, canvas } = fixture(t);
+    canvas.toBlob = () => t.fail("waited for the asynchronous encoder");
+    canvas.toDataURL = (mime, quality) => {
+        renderer.events.push("read");
+        return `data:${mime};base64,${btoa(`quality ${quality}`)}`;
+    };
+    renderer.events.length = 0;
+    const pending = renderer.toBlob(false, "image/jpeg", 0.6, true);
+    t.deepEqual(renderer.events, ["direct", "read"]);
+    const image = await pending;
+    t.is(image.type, "image/jpeg");
+    t.is(await image.text(), "quality 0.6");
+    canvas.toDataURL = () => "data:,";
+    await t.throwsAsync(renderer.toBlob(false, "image/png", undefined, true), { message: "Canvas failed to encode an image" });
+});
