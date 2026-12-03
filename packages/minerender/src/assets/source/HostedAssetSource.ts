@@ -22,6 +22,8 @@ const BINARY_TIMEOUT = 60_000;
 const VANILLA_HOST = "https://assets.mcasset.cloud/";
 // Every namespace in the vanilla client's assets and data directories.
 const VANILLA_NAMESPACES = [DEFAULT_NAMESPACE, "realms", "icons"];
+// Cached for a directory whose list is missing, so its other files don't request the list again.
+const NO_LIST = {} as ListAsset;
 
 const log = logger("HostedAssetSource");
 
@@ -150,15 +152,16 @@ export class HostedAssetSource extends AssetSource {
             return undefined;
         }
         const url = `${ basePath }${ key.type !== undefined ? key.type + '/' : '' }${ key.path }${ key.extension }`;
-        if (key.extension?.endsWith(".mcmeta") && (vanilla || this.root === AssetLoader.ROOT)) {
+        if (key.extension?.endsWith(".mcmeta") && (vanilla || (key.root ?? this.root) === AssetLoader.ROOT)) {
             const directoryEnd = url.lastIndexOf("/") + 1;
             const listUrl = `${url.slice(0, directoryEnd)}_list.json`;
             const list = await Caching.listAssetCache.get(listUrl, async () => {
                 const index = await this.request({ url: listUrl }, HostedAssetSource.LIST);
-                // A missing list on mcasset.cloud means the directory itself is missing.
-                return index === undefined && vanilla ? { files: [], directories: [] } : index;
+                if (index !== undefined) return index;
+                // A missing list on mcasset.cloud means the directory itself is missing. Other hosts may have no lists.
+                return vanilla ? { files: [], directories: [] } : NO_LIST;
             }).catch(() => undefined);
-            if (list && !list.files.includes(url.slice(directoryEnd))) return undefined;
+            if (Array.isArray(list?.files) && !list.files.includes(url.slice(directoryEnd))) return undefined;
         }
         const request: RequestConfig = { url };
         try {

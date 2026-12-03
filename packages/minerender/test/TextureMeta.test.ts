@@ -27,13 +27,14 @@ test.before(() => { restoreData = installMineRenderDataFixtures(); });
 test.after.always(() => restoreData());
 
 function fixture(t: ExecutionContext) {
-    const original = { get: AssetLoader.get, sources: [...AssetLoader["_SOURCES"]], cache: ModelTextures["_persistentMetaCache"] };
+    const original = { get: AssetLoader.get, root: AssetLoader.ROOT, sources: [...AssetLoader["_SOURCES"]], cache: ModelTextures["_persistentMetaCache"] };
     const request = Requests.mcAssetRequest;
     const cache = new MemoryCache();
     ModelTextures["_persistentMetaCache"] = cache;
     Caching.clear();
     t.teardown(() => {
         AssetLoader.get = original.get;
+        AssetLoader.ROOT = original.root;
         AssetLoader["_SOURCES"] = original.sources;
         ModelTextures["_persistentMetaCache"] = original.cache;
         Requests.mcAssetRequest = request;
@@ -102,6 +103,40 @@ test.serial("failed directory lists fall back to metadata requests without cachi
     t.is(await ModelTextures.getMeta(AssetKey.parse("textures", "minecraft:block/stone")), meta);
     t.is(await ModelTextures.getMeta(AssetKey.parse("textures", "minecraft:block/water_still")), undefined);
     t.deepEqual(urls, [list, listed, list, `${directory}/water_still.png.mcmeta`]);
+});
+
+test.serial("a malformed directory list falls back to metadata requests", async t => {
+    fixture(t);
+    const directory = `${AssetLoader.ROOT}/assets/minecraft/textures/block`;
+    const meta: MinecraftTextureMeta = { texture: { blur: true } };
+    const urls = stubRequests({ [`${directory}/_list.json`]: {}, [`${directory}/stone.png.mcmeta`]: meta });
+    t.is(await ModelTextures.getMeta(AssetKey.parse("textures", "minecraft:block/stone")), meta);
+    t.deepEqual(urls, [`${directory}/_list.json`, `${directory}/stone.png.mcmeta`]);
+});
+
+test.serial("a self-hosted default root uses its directory lists when it has them", async t => {
+    fixture(t);
+    AssetLoader.ROOT = "https://mirror.example/1.21.11";
+    AssetLoader["_SOURCES"] = [{ key: "mcassets", source: new HostedAssetSource(AssetLoader.ROOT, { retryDefaults: false }) }];
+    const textures = `${AssetLoader.ROOT}/assets/minecraft/textures`;
+    const urls = stubRequests({ [`${textures}/item/_list.json`]: { files: ["apple.png"], directories: [] } });
+    for (const path of ["item/apple", "item/bread", "block/stone", "block/dirt"]) {
+        t.is(await ModelTextures.getMeta(AssetKey.parse("textures", path)), undefined);
+    }
+    t.deepEqual(urls, [`${textures}/item/_list.json`, `${textures}/block/_list.json`,
+        `${textures}/block/stone.png.mcmeta`, `${textures}/block/dirt.png.mcmeta`]);
+});
+
+test.serial("an explicit root on another server gets direct metadata requests", async t => {
+    fixture(t);
+    AssetLoader.addSource("pack", new ArchiveAssetSource({ id: "fixture", getEntries: async () => [] }));
+    const key = AssetKey.parse("textures", "minecraft:block/stone");
+    key.root = "https://assets.example/custom";
+    const directory = `${key.root}/assets/minecraft/textures/block`;
+    const meta: MinecraftTextureMeta = { texture: { blur: true } };
+    const urls = stubRequests({ [`${directory}/_list.json`]: { files: [], directories: [] }, [`${directory}/stone.png.mcmeta`]: meta });
+    t.is(await ModelTextures.getMeta(key), meta);
+    t.deepEqual(urls, [`${directory}/stone.png.mcmeta`]);
 });
 
 test.serial("a hosted pack requests metadata directly", async t => {
