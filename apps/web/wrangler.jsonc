@@ -6,11 +6,7 @@
         { "pattern": "minerender.org/editor", "zone_name": "minerender.org" },
         { "pattern": "minerender.org/editor/*", "zone_name": "minerender.org" },
         { "pattern": "minerender.org/demo", "zone_name": "minerender.org" },
-        { "pattern": "minerender.org/demo/*", "zone_name": "minerender.org" },
-        { "pattern": "beta.minerender.org/editor", "zone_name": "minerender.org" },
-        { "pattern": "beta.minerender.org/editor/*", "zone_name": "minerender.org" },
-        { "pattern": "beta.minerender.org/demo", "zone_name": "minerender.org" },
-        { "pattern": "beta.minerender.org/demo/*", "zone_name": "minerender.org" }
+        { "pattern": "minerender.org/demo/*", "zone_name": "minerender.org" }
     ],
     "assets": {
         "directory": "./dist",
