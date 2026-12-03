@@ -1,0 +1,8 @@
+# docs.minerender.org hosted the V1 docs before V2. Their paths do not exist here, so old links go to the V1 host.
+/badge.svg https://v1-docs.minerender.org/badge.svg 301
+/identifiers.html https://v1-docs.minerender.org/identifiers.html 301
+/source.html https://v1-docs.minerender.org/source.html 301
+/class/* https://v1-docs.minerender.org/class/:splat 301
+/file/* https://v1-docs.minerender.org/file/:splat 301
+/function/* https://v1-docs.minerender.org/function/:splat 301
+/variable/* https://v1-docs.minerender.org/variable/:splat 301

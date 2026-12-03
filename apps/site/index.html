@@ -33,7 +33,7 @@
             <a href="#whats-new">What's new</a>
             <a href="#examples">Examples</a>
             <a href="#docs">Docs</a>
-            <a href="https://beta-docs.minerender.org/">API reference</a>
+            <a href="https://docs.minerender.org/">API reference</a>
             <a href="#migration">From V1</a>
             <a href="https://beta.minerender.org/editor/">Editor</a>
             <a href="https://beta.minerender.org/demo/">Playgrounds</a>
@@ -270,15 +270,15 @@
             <a href="#node">Node</a>
             <a href="#performance">Performance</a>
             <strong>Reference</strong>
-            <a href="https://beta-docs.minerender.org/">API reference</a>
-            <a href="https://beta-docs.minerender.org/concepts">Behavior notes</a>
-            <a href="https://beta-docs.minerender.org/platforms">Browser &amp; Node</a>
-            <a href="https://beta-docs.minerender.org/embeds">Embed URLs</a>
+            <a href="https://docs.minerender.org/">API reference</a>
+            <a href="https://docs.minerender.org/concepts">Behavior notes</a>
+            <a href="https://docs.minerender.org/platforms">Browser &amp; Node</a>
+            <a href="https://docs.minerender.org/embeds">Embed URLs</a>
         </aside>
         <div class="docs-body">
             <div class="section-heading">
                 <h2>Usage</h2>
-                <p class="lead">What you need for most integrations. The <a href="https://beta-docs.minerender.org/">API reference</a> covers every class, option and type.</p>
+                <p class="lead">What you need for most integrations. The <a href="https://docs.minerender.org/">API reference</a> covers every class, option and type.</p>
             </div>
 
             <article id="getting-started" class="doc">
@@ -508,7 +508,7 @@ const streamer = new WorldStreamer(world, source, { loadRadius: 2, unloadRadius:
 await streamer.updatePosition(renderer.orbitControls!.target);   // call again whenever the view moves
 await streamer.dispose();                                    // unloads its columns</code></pre>
                 <p>The library also loads Sponge <code>.schem</code> files through <code>SpongeSchematicParser</code> and Litematica <code>.litematic</code> files through <code>LitematicaParser</code>. Anvil loading reads numeric and paletted chunks with gzip, zlib or LZ4 compression; the optional <code>readExternalChunk</code> and <code>readEntityRegion</code> callbacks add external <code>.mcc</code> payloads and the separate entity region files.</p>
-                <p>Bulk placement resolves each block state once and yields to the page every few milliseconds, and section meshes are built in a worker when your bundle keeps the package's <code>section.worker</code> file next to the module. For script-tag pages and bundlers that drop the file, host it yourself and call <code>registerBrowserEnv({ sectionWorker: url })</code> before creating a world; see <a href="https://beta-docs.minerender.org/platforms#bundle-size">the setup notes</a>. Saved biomes supply grass, foliage and water colors.</p>
+                <p>Bulk placement resolves each block state once and yields to the page every few milliseconds, and section meshes are built in a worker when your bundle keeps the package's <code>section.worker</code> file next to the module. For script-tag pages and bundlers that drop the file, host it yourself and call <code>registerBrowserEnv({ sectionWorker: url })</code> before creating a world; see <a href="https://docs.minerender.org/platforms#bundle-size">the setup notes</a>. Saved biomes supply grass, foliage and water colors.</p>
                 <p>With section meshing, a world can also shade terrain from the light saved in Anvil chunks, darken corners with ambient occlusion and blend biome colors across borders. <code>renderEntities</code> draws supported saved mobs, and raycasts return the block or mob under the pointer. Light propagation and level of detail are not supported.</p>
                 <pre><code data-lang="ts">import { Raycaster } from "three";
 
@@ -549,7 +549,7 @@ const video = await renderer.toVideo({ duration: 4, fps: 30 });            // re
   title="Diamond sword"
   width="320" height="320" loading="lazy"
   style="border:0"&gt;&lt;/iframe&gt;</code></pre>
-                <p>The embed fits the scene to the iframe when no camera is given, and releases its WebGL context while scrolled out of view. The <a href="https://beta-docs.minerender.org/embeds">embed reference</a> lists every URL parameter.</p>
+                <p>The embed fits the scene to the iframe when no camera is given, and releases its WebGL context while scrolled out of view. The <a href="https://docs.minerender.org/embeds">embed reference</a> lists every URL parameter.</p>
             </article>
 
             <article id="lifecycle" class="doc">
@@ -570,12 +570,12 @@ shutdown();</code></pre>
                 <pre><code data-lang="ts">import { Logging } from "minerender";
 
 Logging.configure({ level: "warn", namespaces: { HostedAssetSource: "debug" } });</code></pre>
-                <p>On a deployed page, set <code>localStorage["minerender:log"] = "debug"</code> and reload; in Node, set <code>MINERENDER_LOG=debug</code>. See <a href="https://beta-docs.minerender.org/concepts#logging">logging</a> for handlers and the setting format.</p>
+                <p>On a deployed page, set <code>localStorage["minerender:log"] = "debug"</code> and reload; in Node, set <code>MINERENDER_LOG=debug</code>. See <a href="https://docs.minerender.org/concepts#logging">logging</a> for handlers and the setting format.</p>
             </article>
 
             <article id="node" class="doc">
                 <h3>Node</h3>
-                <p><code>NodeRenderer.create()</code> opens a native WebGL 2 context without a browser DOM. <code>renderToBuffer()</code> draws a fresh frame and returns PNG bytes. Use Node.js 22.12 or later with working native <code>canvas</code> and <code>gl</code> dependencies; headless Linux also needs Mesa and an X server such as Xvfb. See the <a href="https://beta-docs.minerender.org/platforms">platform setup guide</a>.</p>
+                <p><code>NodeRenderer.create()</code> opens a native WebGL 2 context without a browser DOM. <code>renderToBuffer()</code> draws a fresh frame and returns PNG bytes. Use Node.js 22.12 or later with working native <code>canvas</code> and <code>gl</code> dependencies; headless Linux also needs Mesa and an X server such as Xvfb. See the <a href="https://docs.minerender.org/platforms">platform setup guide</a>.</p>
                 <p>Save this as <code>render.mjs</code> beside a Minecraft <code>skin.png</code>, then run <code>node render.mjs</code>.</p>
                 <pre><code data-lang="js">import { readFile, writeFile } from "node:fs/promises";
 import { NodeRenderer, shutdown } from "minerender/node";
@@ -735,7 +735,7 @@ AssetLoader.addSource("my-pack", new ArchiveAssetSource(archive));</code></pre>
         </div>
         <div class="footer-links">
             <a href="https://github.com/InventivetalentDev/MineRender" target="_blank" rel="noopener">GitHub</a>
-            <a href="https://beta-docs.minerender.org/">API reference</a>
+            <a href="https://docs.minerender.org/">API reference</a>
             <a href="https://www.npmjs.com/package/minerender" target="_blank" rel="noopener">npm</a>
             <a href="https://minerender.org" target="_blank" rel="noopener">V1 website</a>
         </div>
