@@ -15,6 +15,17 @@ The site is static and deploys as a Cloudflare Worker with assets only (`wrangle
 
 `public/_headers` marks hashed files under `/assets/` as immutable; the HTML stays revalidated on every request. Unknown paths return a plain 404.
 
+### V1 paths on minerender.org
+
+Published V1 bundles, iframes, and script tags use fixed `https://minerender.org` URLs, so `minerender.org` keeps its V1 origin. The V2 Workers run on routes in front of it. These paths have more specific Cloudflare routes without a Worker and still reach V1:
+
+- Bundles and assets: `/dist/*`, `/res/*`, `/img/*`, `/js/*`
+- Pages: `/embed/skin*`, `/embed/model*`, `/demo/model*`, `/test/*`
+- Endpoints: `/nameToUuid.php*`, `/stats.php*`, `/CORSpipe.php*`
+- Verification files: `/.well-known/*`, `/ads.txt`, `/keybase.txt`
+
+V2 files under these paths are never served. Add the route for a V1 path before a V2 route that covers it. The V1 website is at [v1.minerender.org](https://v1.minerender.org).
+
 ## Layout
 
 - `index.html` holds the static copy: hero, "what changed" list, usage docs, and the V1 migration guide. Keep the copy plain; it describes what the library does, not how great it is.

@@ -427,6 +427,6 @@ export const structures: ExampleGroup = {
     id: "structures",
     title: "Structures & worlds",
     lead: "Load structure, schematic, and region files, stream chunks around the view, or place blocks from code. Section meshing merges each 16³ section into a few meshes, built in a worker when available.",
-    playgrounds: [{ url: "https://beta.minerender.org/demo/structure/", label: "Structure playground" }, { url: "https://beta.minerender.org/demo/world/", label: "World streaming demo" }],
+    playgrounds: [{ url: "https://minerender.org/demo/structure/", label: "Structure playground" }, { url: "https://minerender.org/demo/world/", label: "World streaming demo" }],
     examples: [vanilla, ownFile, streaming, flying, programmatic]
 };
