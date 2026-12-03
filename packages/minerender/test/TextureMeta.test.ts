@@ -105,3 +105,30 @@ test.serial("added sources request metadata without consulting a directory list"
     t.is(await ModelTextures.getMeta(AssetKey.parse("textures", "minecraft:block/stone")), meta);
     t.is(calls, 1);
 });
+
+test.serial("texture metadata skips persistence when a pack is added during the cache read", async t => {
+    const cache = fixture(t);
+    let beginRead!: () => void;
+    let resumeRead!: () => void;
+    const reading = new Promise<void>(resolve => { beginRead = resolve; });
+    const resume = new Promise<void>(resolve => { resumeRead = resolve; });
+    cache.get = async () => {
+        beginRead();
+        await resume;
+        return undefined as never;
+    };
+    const meta: MinecraftTextureMeta = { texture: { clamp: true } };
+    AssetLoader.get = async (_key, parser) => {
+        t.is(parser, AssetParser.META);
+        t.not(AssetLoader.persistentScope, "");
+        return meta as never;
+    };
+
+    const loading = ModelTextures.getMeta(AssetKey.parse("textures", "minecraft:block/stone"));
+    await reading;
+    AssetLoader.addSource("pack", new HostedAssetSource("https://pack.example/assets"));
+    resumeRead();
+
+    t.is(await loading, meta);
+    t.deepEqual(await cache.keys(), []);
+});

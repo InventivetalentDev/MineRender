@@ -72,7 +72,7 @@ export class ModelTextures {
                 const asset = await AssetLoader.get<MinecraftTextureMeta>(key, AssetParser.META);
                 if (asset) asset.key = key;
                 return asset ?? Caching.MISSING;
-            })
+            }, AssetLoader.trackSources());
         });
         return meta === Caching.MISSING ? undefined : meta;
     }
