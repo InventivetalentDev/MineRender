@@ -1,0 +1,14 @@
+{
+    // Serves ./dist at https://minerender.org/dist/. The route is attached in the Cloudflare dashboard.
+    "name": "minerender-v1-dist",
+    "compatibility_date": "2026-11-11",
+    "assets": {
+        "directory": "./dist",
+        "base_path": "/dist",
+        "html_handling": "none",
+        "not_found_handling": "none"
+    },
+    "observability": {
+        "enabled": true
+    }
+}
