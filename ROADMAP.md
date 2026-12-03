@@ -350,7 +350,7 @@ Done:
 - Add browser video export with recording controls.
 - Add scene-driven iframe embeds with shorthand URLs, portable scene links, and editor copy support.
 - Remove unused V1 website files from the V2 tree while preserving V1 delivery URLs.
-- Deploy the embed Worker at `beta.minerender.org/embed/`.
+- Deploy the embed Worker at `minerender.org/embed/`.
 - Route library logging through leveled per-component loggers; only warnings and errors print by default.
 
 Remaining:

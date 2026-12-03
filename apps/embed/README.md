@@ -5,8 +5,8 @@ Serve a `SceneDocument` at `/embed/` using shorthand query parameters, an encode
 for the public contract.
 
 The app builds separately from the demos and has its own Cloudflare Worker
-configuration. Its configured routes are `beta.minerender.org/embed` and
-`beta.minerender.org/embed/*`; deployment requires the command below.
+configuration. Its configured routes are `minerender.org/embed` and
+`minerender.org/embed/*`; deployment requires the command below.
 The `_headers` file allows anonymous cross-origin asset requests so the module
 bundle can load in `sandbox="allow-scripts"` iframes.
 

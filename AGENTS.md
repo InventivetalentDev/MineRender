@@ -150,7 +150,7 @@ The private Yarn workspace root contains the public library and its consumers. U
 - Antialiasing samples pixels at triangle edges outside a face's texture region, which draws neighbouring texels as outlines. Model shaders clamp to atlas bounds; entity, skin, cape and special-item materials use `Materials.boundUvs` with the per-face `uvBounds` that `Geometries` box geometry carries. `clone()` drops that shader patch, so apply it again to clones.
 - Keep `@types/three` and `three` on the same minor version; import geometry/material types from bare `three`. `onBeforeCompile` patches edit three's shader text by string; `test/ShaderPatches.test.ts` fails when an update moves a target.
 - Node imports require a working native `canvas` 3 installation; `NodeRenderer.create()` additionally loads optional `gl` lazily. Headless Linux needs Mesa and an X server such as Xvfb. Browser-only installs can skip both native builds.
-- Preserve V1 `master`, tags, bundles, and website URLs. The manually hosted V1 site and GitHub Pages docs (`master:/docs`) remain independent of `main`.
+- Preserve V1 `master`, tags, bundles, and website URLs. The manually hosted V1 site (`v1.minerender.org`) and GitHub Pages docs (`v1-docs.minerender.org`, from `master:/docs`) remain independent of `main`. Some `minerender.org` paths, such as `/dist/` and `/embed/skin`, still serve V1; V2 apps must not use them. See the [list](./apps/site/README.md#v1-paths-on-minerenderorg).
 
 ## Public API compatibility contract
 

@@ -57,7 +57,7 @@ unavailable. Embeds use the shared scene schema; scene JSON must fit within 1 Mi
 before compression, including imported skin and cape PNGs. Remote textures need
 CORS access from the embed host. Set `EMBED_URL` when building the web workspace to
 use another host or a local embed server; the default is
-`https://beta.minerender.org/embed/`. See the [embed workspace README](../../../embed/README.md)
+`https://minerender.org/embed/`. See the [embed workspace README](../../../embed/README.md)
 for local development and deployment commands.
 
 In an entity's **Animation** controls, use **Clip to add** and **Add clip** to combine

@@ -292,7 +292,7 @@ export const items: ExampleGroup = {
     id: "items",
     title: "Items & models",
     lead: "Item definitions with their components, generated item models, block items, and hand-written model JSON all go through the same model pipeline.",
-    playgrounds: [{ url: "https://beta.minerender.org/demo/item/", label: "Item playground" }, { url: "https://beta.minerender.org/demo/custom_model/", label: "Custom model playground" }],
+    playgrounds: [{ url: "https://minerender.org/demo/item/", label: "Item playground" }, { url: "https://minerender.org/demo/custom_model/", label: "Custom model playground" }],
     examples: [{ ...generated, title: "Generated item models" }, poses, components, blockItem, custom],
     notes: [
         "Item previews default to the GUI display context. Chests, beds, mob and player heads, shulker boxes, banners, shields, tridents, conduits, decorated pots and copper golem statues use their special renderers.",
