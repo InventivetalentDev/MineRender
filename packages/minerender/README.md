@@ -3,7 +3,7 @@
 A TypeScript library for interactive Minecraft skins, models, blocks, entities, GUIs, and worlds.
 V2 is in beta. See the [roadmap](https://github.com/InventivetalentDev/MineRender/blob/main/ROADMAP.md) for feature parity and remaining work.
 
-Live examples and usage docs: [beta.minerender.org](https://beta.minerender.org/). API reference: [beta-docs.minerender.org](https://beta-docs.minerender.org/).
+Live examples and usage docs: [beta.minerender.org](https://beta.minerender.org/). API reference: [docs.minerender.org](https://docs.minerender.org/).
 
 Install the beta package with its three.js peer:
 
@@ -32,7 +32,7 @@ Requires Node.js 22.12+ or a browser with WebGL 2, Fetch, `AbortSignal.any()`, a
 The library prints only warnings and errors. To see debug output, call
 `Logging.configure({ level: "debug" })`, or set the `minerender:log` localStorage key
 in a browser or the `MINERENDER_LOG` environment variable in Node. See
-[Logging](https://beta-docs.minerender.org/concepts#logging).
+[Logging](https://docs.minerender.org/concepts#logging).
 
 ## Resource-pack ZIPs
 
@@ -131,4 +131,4 @@ Callers apply the saved camera settings and select the matching asset version.
 
 `encodeSceneDocument` and `decodeSceneDocument` convert a document to and from the compact
 link format used by the editor. To show a scene on another page without bundling the library,
-use the [iframe embed page](https://beta-docs.minerender.org/embeds).
+use the [iframe embed page](https://docs.minerender.org/embeds).
