@@ -9,6 +9,7 @@
     "dev": "node ./build.mjs --serve",
     "typecheck:editor": "tsc -p tsconfig.editor.json",
     "check": "node ./scripts/check-pages.mjs",
+    "previews": "node ./scripts/capture-previews.mjs",
     "benchmark:world": "node ./scripts/benchmark-world.mjs",
     "build:production": "yarn typecheck && yarn typecheck:editor && node ./build.mjs --production",
     "deploy": "yarn build:production && wrangler deploy",

@@ -75,15 +75,31 @@ body.playground {
 }
 
 body.playground-index { overflow: auto; height: auto; min-height: 100%; background: #14191f; color: #ecf1f5; font: 16px/1.6 system-ui, sans-serif; }
-.playground-index main { max-width: 1080px; margin: 0 auto; padding: 48px 24px; }
+.playground-index * { box-sizing: border-box; }
+.playground-index main { max-width: 1240px; margin: 0 auto; padding: 48px 24px 64px; }
 .playground-index h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 12px 0 24px; }
+.playground-index h2 { margin: 0; color: #9bdca4; font-size: 18px; line-height: 1.4; }
 .playground-index p { max-width: 760px; color: #bdc8d2; }
-.playground-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 32px 0; }
-.playground-cards article { padding: 18px 20px; border: 1px solid #43505d; border-radius: 8px; background: #1e2730; }
-.playground-cards article > a { display: block; font-size: 18px; font-weight: 700; margin-bottom: 6px; text-decoration: none; }
-.playground-cards article > a:hover, .playground-cards article > a:focus-visible { text-decoration: underline; }
-.playground-cards span { display: block; color: #bdc8d2; font-size: 14px; }
-.playground-cards nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.playground-cards nav a { font-size: 13px; padding: 3px 9px; border: 1px solid #43505d; border-radius: 999px; color: #ecf1f5; text-decoration: none; }
-.playground-cards nav a:hover, .playground-cards nav a:focus-visible { border-color: #9bdca4; background: #26352d; }
-.playground-index a { color: #9bdca4; }
+.playground-index a { color: #ecf1f5; text-decoration: none; }
+.playground-index a:hover h2 { text-decoration: underline; }
+.playground-index a:focus-visible { outline: 2px solid #a5e8b0; outline-offset: 3px; }
+.playground-index img { display: block; width: 100%; }
+.playground-features > a, .playground-heading, .playground-presets img { border: 1px solid #43505d; border-radius: 8px; background: #1e2730; }
+.playground-features > a:hover, .playground-heading:hover, .playground-presets a:hover img { border-color: #9bdca4; background: #26352d; }
+.playground-features span, .playground-heading span { display: block; color: #bdc8d2; font-size: 14px; }
+.playground-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 32px; }
+.playground-features > a { padding-bottom: 16px; overflow: hidden; }
+.playground-features img { aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 14px; }
+.playground-features h2, .playground-features span { padding: 0 20px; }
+.playground-index section { margin-top: 48px; }
+.playground-heading { display: block; padding: 14px 20px; }
+.playground-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 12px; margin-top: 12px; }
+.playground-presets img { aspect-ratio: 1; object-fit: contain; padding: 12px; }
+.playground-presets span { display: block; margin-top: 6px; font-size: 13px; line-height: 1.4; text-align: center; }
+
+@media (max-width: 600px) {
+    .playground-index main { padding: 24px 16px 48px; }
+    .playground-index section { margin-top: 36px; }
+    .playground-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+    .playground-presets img { padding: 8px; }
+}

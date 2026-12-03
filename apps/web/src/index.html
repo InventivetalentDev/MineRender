@@ -9,56 +9,129 @@
 <body class="playground-index">
     <main>
         <h1>MineRender playgrounds</h1>
-        <p>Explore Minecraft models, scenes, and worlds. In model playgrounds, drag to orbit, scroll to zoom, and Ctrl/Cmd+click to inspect. Switch asset versions and resource packs, export images, videos, or 3D models, or share a configuration link. The smaller links open a page with a preset applied.</p>
-        <div class="playground-cards">
-            <article>
-                <a href="editor/">Scene editor</a>
+        <p>Explore Minecraft models, scenes, and worlds. In model playgrounds, drag to orbit, scroll to zoom, and Ctrl/Cmd+click to inspect. Switch asset versions and resource packs, export images, videos, or 3D models, or share a configuration link. The pictures under a playground open it with that preset applied.</p>
+        <div class="playground-features">
+            <a href="editor/">
+                <img src="previews/editor.webp" alt="">
+                <h2>Scene editor</h2>
                 <span>Build scenes and save them as JSON.</span>
-            </article>
-            <article>
-                <a href="demo/block/">Blocks</a>
-                <span>Blockstates, multipart models, block entities, tints.</span>
-                <nav><a href="demo/block/?preset=grass">Grass block</a><a href="demo/block/?preset=fence">Fence</a><a href="demo/block/?preset=stairs">Stairs</a><a href="demo/block/?preset=chest">Chest</a><a href="demo/block/?preset=bed">Bed</a><a href="demo/block/?preset=skull">Skull</a><a href="demo/block/?preset=sign">Sign</a><a href="demo/block/?preset=bell">Bell</a></nav>
-            </article>
-            <article>
-                <a href="demo/item/">Items and models</a>
-                <span>Item definitions, model files, display poses, data components, and special item renderers.</span>
-                <nav><a href="demo/item/?preset=sword">Sword</a><a href="demo/item/?preset=apple">Apple in GUI pose</a><a href="demo/item/?preset=dyed_leather">Dyed leather</a><a href="demo/item/?preset=banner">Banner patterns</a><a href="demo/item/?preset=shield">Shield</a><a href="demo/item/?preset=shulker">Shulker box</a><a href="demo/item/?preset=trident">Trident</a><a href="demo/item/?preset=bundle">Bundle</a><a href="demo/item/?preset=block">Block model</a></nav>
-            </article>
-            <article>
-                <a href="demo/skin/">Player skins</a>
-                <span>Skins, capes, poses, visible parts.</span>
-                <nav><a href="demo/skin/?preset=wave">Waving</a><a href="demo/skin/?preset=walk">Walking</a><a href="demo/skin/?preset=base">Base layer only</a></nav>
-            </article>
-            <article>
-                <a href="demo/entity/">Entities</a>
-                <span>Dataset passes, layers, textures, keyframe animations.</span>
-                <nav><a href="demo/entity/?preset=bat">Bat animation</a><a href="demo/entity/?preset=charged">Charged creeper</a><a href="demo/entity/?preset=sheep">Orange sheep</a><a href="demo/entity/?preset=breeze">Breeze</a></nav>
-            </article>
-            <article>
-                <a href="demo/gui/">GUI layers</a>
-                <span>Chests, recipes, boss bars, book pages, custom texture, item, and text layers.</span>
-                <nav><a href="demo/gui/?preset=chest">Chest</a><a href="demo/gui/?preset=shaped">Shaped recipe</a><a href="demo/gui/?preset=shapeless">Shapeless recipe</a><a href="demo/gui/?preset=bossbar">Boss bar</a><a href="demo/gui/?preset=book">Book</a></nav>
-            </article>
-            <article>
-                <a href="demo/structure/">Structures and worlds</a>
-                <span>Structure files, schematics, region files, random blocks, block edits.</span>
-                <nav><a href="demo/structure/?preset=ship">End city ship</a><a href="demo/structure/?preset=culling">Chunk border culling</a><a href="demo/structure/?preset=fluids">Fluids</a><a href="demo/structure/?preset=cube">Stone cube</a><a href="demo/structure/?preset=sphere">Block sphere</a></nav>
-            </article>
-            <article>
-                <a href="demo/world/">World streaming</a>
+            </a>
+            <a href="demo/world/">
+                <img src="previews/world.webp" alt="">
+                <h2>World streaming</h2>
                 <span>Open a Java world folder, choose a dimension, and stream nearby chunks as you explore. Includes sample terrain.</span>
-            </article>
-            <article>
-                <a href="demo/custom_model/">Custom model</a>
-                <span>Paste or import a Java model JSON.</span>
-                <nav><a href="demo/custom_model/?preset=windmill">Windmill</a><a href="demo/custom_model/?preset=cube">Parent model</a><a href="demo/custom_model/?preset=generated">Generated item</a><a href="demo/custom_model/?preset=tinted">Tinted elements</a></nav>
-            </article>
-            <article>
-                <a href="demo/exports/">Exports</a>
+            </a>
+            <a href="demo/exports/">
+                <img src="previews/exports.webp" alt="">
+                <h2>Exports</h2>
                 <span>Image, video, and 3D export of a small instanced scene.</span>
-            </article>
+            </a>
         </div>
+        <section>
+            <a class="playground-heading" href="demo/block/">
+                <h2>Blocks</h2>
+                <span>Blockstates, multipart models, block entities, tints.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/block/?preset=grass"><img src="previews/block_grass.webp" alt="" loading="lazy"><span>Grass block</span></a>
+                <a href="demo/block/?preset=fence"><img src="previews/block_fence.webp" alt="" loading="lazy"><span>Fence</span></a>
+                <a href="demo/block/?preset=stairs"><img src="previews/block_stairs.webp" alt="" loading="lazy"><span>Stairs</span></a>
+                <a href="demo/block/?preset=chest"><img src="previews/block_chest.webp" alt="" loading="lazy"><span>Chest</span></a>
+                <a href="demo/block/?preset=bed"><img src="previews/block_bed.webp" alt="" loading="lazy"><span>Bed</span></a>
+                <a href="demo/block/?preset=skull"><img src="previews/block_skull.webp" alt="" loading="lazy"><span>Skull</span></a>
+                <a href="demo/block/?preset=sign"><img src="previews/block_sign.webp" alt="" loading="lazy"><span>Sign</span></a>
+                <a href="demo/block/?preset=bell"><img src="previews/block_bell.webp" alt="" loading="lazy"><span>Bell</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/item/">
+                <h2>Items and models</h2>
+                <span>Item definitions, model files, display poses, data components, and special item renderers.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/item/?preset=sword"><img src="previews/item_sword.webp" alt="" loading="lazy"><span>Sword</span></a>
+                <a href="demo/item/?preset=apple"><img src="previews/item_apple.webp" alt="" loading="lazy"><span>Apple in GUI pose</span></a>
+                <a href="demo/item/?preset=enchanted"><img src="previews/item_enchanted.webp" alt="" loading="lazy"><span>Enchanted pickaxe</span></a>
+                <a href="demo/item/?preset=clock"><img src="previews/item_clock.webp" alt="" loading="lazy"><span>Clock</span></a>
+                <a href="demo/item/?preset=potion_healing"><img src="previews/item_potion_healing.webp" alt="" loading="lazy"><span>Potion</span></a>
+                <a href="demo/item/?preset=dyed_leather"><img src="previews/item_dyed_leather.webp" alt="" loading="lazy"><span>Dyed leather</span></a>
+                <a href="demo/item/?preset=crossbow"><img src="previews/item_crossbow.webp" alt="" loading="lazy"><span>Loaded crossbow</span></a>
+                <a href="demo/item/?preset=bundle"><img src="previews/item_bundle.webp" alt="" loading="lazy"><span>Bundle</span></a>
+                <a href="demo/item/?preset=banner"><img src="previews/item_banner.webp" alt="" loading="lazy"><span>Banner patterns</span></a>
+                <a href="demo/item/?preset=shield"><img src="previews/item_shield.webp" alt="" loading="lazy"><span>Shield</span></a>
+                <a href="demo/item/?preset=trident"><img src="previews/item_trident.webp" alt="" loading="lazy"><span>Trident</span></a>
+                <a href="demo/item/?preset=shulker"><img src="previews/item_shulker.webp" alt="" loading="lazy"><span>Shulker box</span></a>
+                <a href="demo/item/?preset=decorated_pot"><img src="previews/item_decorated_pot.webp" alt="" loading="lazy"><span>Decorated pot</span></a>
+                <a href="demo/item/?preset=player_head"><img src="previews/item_player_head.webp" alt="" loading="lazy"><span>Player head</span></a>
+                <a href="demo/item/?preset=copper_statue"><img src="previews/item_copper_statue.webp" alt="" loading="lazy"><span>Copper golem statue</span></a>
+                <a href="demo/item/?preset=block"><img src="previews/item_block.webp" alt="" loading="lazy"><span>Block model</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/skin/">
+                <h2>Player skins</h2>
+                <span>Skins, capes, armor, poses, visible parts.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/skin/?preset=wave"><img src="previews/skin_wave.webp" alt="" loading="lazy"><span>Waving</span></a>
+                <a href="demo/skin/?preset=walk"><img src="previews/skin_walk.webp" alt="" loading="lazy"><span>Walking</span></a>
+                <a href="demo/skin/?preset=base"><img src="previews/skin_base.webp" alt="" loading="lazy"><span>Base layer only</span></a>
+                <a href="demo/skin/?preset=diamond"><img src="previews/skin_diamond.webp" alt="" loading="lazy"><span>Diamond armor</span></a>
+                <a href="demo/skin/?preset=trimmed"><img src="previews/skin_trimmed.webp" alt="" loading="lazy"><span>Trimmed netherite</span></a>
+                <a href="demo/skin/?preset=leather"><img src="previews/skin_leather.webp" alt="" loading="lazy"><span>Dyed leather armor</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/entity/">
+                <h2>Entities</h2>
+                <span>Dataset passes, layers, textures, keyframe animations.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/entity/?preset=bat"><img src="previews/entity_bat.webp" alt="" loading="lazy"><span>Bat animation</span></a>
+                <a href="demo/entity/?preset=blending"><img src="previews/entity_blending.webp" alt="" loading="lazy"><span>Camel animation blend</span></a>
+                <a href="demo/entity/?preset=charged"><img src="previews/entity_charged.webp" alt="" loading="lazy"><span>Charged creeper</span></a>
+                <a href="demo/entity/?preset=sheep"><img src="previews/entity_sheep.webp" alt="" loading="lazy"><span>Orange sheep</span></a>
+                <a href="demo/entity/?preset=breeze"><img src="previews/entity_breeze.webp" alt="" loading="lazy"><span>Breeze</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/gui/">
+                <h2>GUI layers</h2>
+                <span>Chests, recipes, boss bars, book pages, custom texture, item, and text layers.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/gui/?preset=chest"><img src="previews/gui_chest.webp" alt="" loading="lazy"><span>Chest</span></a>
+                <a href="demo/gui/?preset=shaped"><img src="previews/gui_shaped.webp" alt="" loading="lazy"><span>Shaped recipe</span></a>
+                <a href="demo/gui/?preset=shapeless"><img src="previews/gui_shapeless.webp" alt="" loading="lazy"><span>Shapeless recipe</span></a>
+                <a href="demo/gui/?preset=bossbar"><img src="previews/gui_bossbar.webp" alt="" loading="lazy"><span>Boss bar</span></a>
+                <a href="demo/gui/?preset=book"><img src="previews/gui_book.webp" alt="" loading="lazy"><span>Book</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/structure/">
+                <h2>Structures and worlds</h2>
+                <span>Structure files, schematics, region files, random blocks, block edits.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/structure/?preset=ship"><img src="previews/structure_ship.webp" alt="" loading="lazy"><span>End city ship</span></a>
+                <a href="demo/structure/?preset=culling"><img src="previews/structure_culling.webp" alt="" loading="lazy"><span>Chunk border culling</span></a>
+                <a href="demo/structure/?preset=fluids"><img src="previews/structure_fluids.webp" alt="" loading="lazy"><span>Fluids</span></a>
+                <a href="demo/structure/?preset=cube"><img src="previews/structure_cube.webp" alt="" loading="lazy"><span>Stone cube</span></a>
+                <a href="demo/structure/?preset=sphere"><img src="previews/structure_sphere.webp" alt="" loading="lazy"><span>Block sphere</span></a>
+            </div>
+        </section>
+        <section>
+            <a class="playground-heading" href="demo/custom_model/">
+                <h2>Custom model</h2>
+                <span>Paste or import a Java model JSON.</span>
+            </a>
+            <div class="playground-presets">
+                <a href="demo/custom_model/?preset=windmill"><img src="previews/custom_model_windmill.webp" alt="" loading="lazy"><span>Windmill</span></a>
+                <a href="demo/custom_model/?preset=cube"><img src="previews/custom_model_cube.webp" alt="" loading="lazy"><span>Parent model</span></a>
+                <a href="demo/custom_model/?preset=generated"><img src="previews/custom_model_generated.webp" alt="" loading="lazy"><span>Generated item</span></a>
+                <a href="demo/custom_model/?preset=tinted"><img src="previews/custom_model_tinted.webp" alt="" loading="lazy"><span>Tinted elements</span></a>
+            </div>
+        </section>
     </main>
 </body>
 </html>
