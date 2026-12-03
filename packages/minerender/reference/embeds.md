@@ -1,11 +1,11 @@
 # Iframe embeds
 
 The embed page displays a scene without loading MineRender into the parent page.
-The examples use the configured destination, `https://beta.minerender.org/embed/`.
+The examples use the configured destination, `https://minerender.org/embed/`.
 
 ```html
 <iframe
-  src="https://beta.minerender.org/embed/?item=minecraft:diamond_sword"
+  src="https://minerender.org/embed/?item=minecraft:diamond_sword"
   title="Diamond sword"
   width="320"
   height="320"
@@ -77,7 +77,7 @@ the document's `version` field versions the scene schema.
 ```ts
 import { encodeSceneDocument } from "minerender";
 
-const url = new URL("https://beta.minerender.org/embed/");
+const url = new URL("https://minerender.org/embed/");
 url.hash = `scene=${await encodeSceneDocument({
     format: "minerender-scene",
     version: 1,

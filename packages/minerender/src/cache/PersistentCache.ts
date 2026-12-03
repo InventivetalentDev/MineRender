@@ -22,12 +22,12 @@ export abstract class PersistentCache<B = unknown> {
 
     abstract get<T>(key: string): Promise<T>;
 
-    /** Loads a missing entry and stores only non-nullish results. */
-    async getOrLoad<T>(key: string, loader: (key: string) => Promise<T>): Promise<T> {
+    /** Loads a missing entry and stores non-nullish results when permitted by `canStore`. */
+    async getOrLoad<T>(key: string, loader: (key: string) => Promise<T>, canStore: () => boolean = () => true): Promise<T> {
         let v = await this.get<T>(key);
         if (typeof v === "undefined" || v === null) {
             v = await loader(key);
-            if (typeof v !== "undefined" && v !== null) {
+            if (typeof v !== "undefined" && v !== null && canStore()) {
                 await this.put<T>(key, v);
             }
         }

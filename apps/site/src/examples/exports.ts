@@ -187,7 +187,7 @@ export const exports: ExampleGroup = {
     id: "export",
     title: "Export",
     lead: "Save a frame as an image, record a video, or export the scene as a 3D model.",
-    playgrounds: [{ url: "https://beta.minerender.org/demo/exports/", label: "Export playground" }],
+    playgrounds: [{ url: "https://minerender.org/demo/exports/", label: "Export playground" }],
     examples: [screenshot, video, model3d],
     notes: [
         "Video recording needs canvas captureStream and MediaRecorder. It keeps the canvas size at the start, fills transparent pixels with black and records without audio."

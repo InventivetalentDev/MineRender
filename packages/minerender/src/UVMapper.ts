@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, Euler, Float32BufferAttribute, Vector2, Vector3, Vector4 } from "three";
 import { DoubleArray, Model, QuadArray, TextureAsset } from "./model/Model";
-import { ModelElement, ModelFaces } from "./model/ModelElement";
+import { ElementRotation, ModelElement, ModelFaces } from "./model/ModelElement";
+import { ElementFace } from "./model/ElementFace";
 import { CUBE_FACES, CubeFace } from "./CubeFace";
 import { ModelTextures } from "./assets/ModelTextures";
 import { Assets } from "./assets/Assets";
@@ -33,6 +34,25 @@ const FACE_UV_AXES: Record<CubeFace, [Vector3, Vector3]> = {
     south: [new Vector3(1, 0, 0), new Vector3(0, -1, 0)],
     north: [new Vector3(-1, 0, 0), new Vector3(0, -1, 0)]
 };
+
+// The types require every declared field.
+type AtlasKeyFields<T> = Record<Exclude<keyof T, "mappedUv">, unknown>;
+
+/** Reads only the declared fields of an element, because caller-supplied ones can carry other data, which may not be serializable. */
+function atlasKeyElement({ from, to, shade, rotation, faces }: ModelElement) {
+    return {
+        from, to, shade,
+        rotation: rotation && {
+            origin: rotation.origin, axis: rotation.axis, angle: rotation.angle, rescale: rotation.rescale
+        } satisfies AtlasKeyFields<ElementRotation>,
+        faces: CUBE_FACES.map(name => {
+            const face = faces[name];
+            return face && {
+                uv: face.uv, texture: face.texture, cullface: face.cullface, rotation: face.rotation, tintindex: face.tintindex
+            } satisfies AtlasKeyFields<ElementFace>;
+        })
+    } satisfies AtlasKeyFields<ModelElement>;
+}
 
 /*
  * - Minecraft Block UVs are from the top-left to bottom-right
@@ -205,7 +225,7 @@ export class UVMapper {
 
     /** Returns the shared atlas for a keyed, merged model, creating it on first use. */
     public static async getAtlas(model: Model): Promise<Maybe<TextureAtlas>> {
-        const keyStr = model.key!.serialize();
+        const keyStr = model.key!.serialize() + JSON.stringify([model.textures, model.elements?.map(atlasKeyElement)]);
         return Caching.modelTextureAtlasCache.get(keyStr, k => {
             return this.createAtlas(model);
         })
@@ -295,10 +315,18 @@ export class UVMapper {
         const textureMap: { [key: string]: Maybe<WrappedImage>; } = {};
         const metaMap: { [key: string]: Maybe<MinecraftTextureMeta>; } = {};
         const model = {...originalModel};
-        // Merged models share element objects with their cached parents (cube, cube_all, ...), so the
-        // baked UVs below must go onto this atlas's own copies, not onto objects other atlases read.
+        // Merged models share elements and faces with their cached parents, and getAtlas builds its
+        // cache key from them. Write mapped UVs and fallback face UVs to atlas copies.
         if (originalModel.elements) {
-            model.elements = originalModel.elements.map(element => ({ ...element }));
+            model.elements = originalModel.elements.map(element => {
+                // Read each face by name, because a spread leaves out faces that a class provides through getters.
+                const faces: ModelFaces = {};
+                for (const name of CUBE_FACES) {
+                    const face = element.faces[name];
+                    if (face) faces[name] = face;
+                }
+                return { ...element, faces };
+            });
         }
         const isItemModel = !("elements" in model);
 
@@ -489,7 +517,7 @@ export class UVMapper {
                     }
                     for (let faceIndex = 0; faceIndex < CUBE_FACES.length; faceIndex++) {
                         let faceName = CUBE_FACES[faceIndex];
-                        let face = element.faces[faceName];
+                        const face = element.faces[faceName];
                         if (!face) {
                             // set uv transparent
                             this.setCubeFaceUvInArray(uv, faceIndex * 4, [0, 1, 8 / size, (size - 8) / size])
@@ -497,8 +525,9 @@ export class UVMapper {
                         }
                         // Keep the missing-texture UVs when no texture is referenced.
                         if (!face.texture) continue;
+                        const faceUv = face.uv ?? this.getFallbackUv(element, faceName);
                         if (!face.uv) {
-                            face.uv = this.getFallbackUv(element, faceName);
+                            element.faces[faceName] = { ...face, uv: faceUv };
                         }
 
                         const faceTexture = face.texture.substr(1); // remove #
@@ -507,7 +536,7 @@ export class UVMapper {
 
                         let texPosV = new Vector2(texPosition[0], texPosition[1]);
 
-                        const [tl, tr, bl, br] = this.expandAndRotateMcUvs(face.uv, face.rotation, texSize[0], texSize[1]);
+                        const [tl, tr, bl, br] = this.expandAndRotateMcUvs(faceUv, face.rotation, texSize[0], texSize[1]);
 
                         // move to atlas position
                         tl.add(texPosV);
