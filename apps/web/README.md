@@ -30,6 +30,7 @@ These paths are relative to the development server root:
 | `demo/structure/` | Built-in structures, local `.nbt`/`.schematic`/`.schem`/`.litematic`/`.mca` files, random block workloads, section meshing, block edits |
 | `demo/world/` | Local Java world folders and region files, dimension selection, view-center chunk streaming, sample terrain |
 | `demo/custom_model/` | Java model JSON editor |
+| `demo/gallery/` | `ImageRenderer` pictures of items, blocks, entities, and default players, rendered as they scroll into view, with tooltips and links to the playgrounds |
 | `demo/exports/` | Image, video, and 3D export of a small instanced scene |
 | `demo/materials/` | Canvas material shader regression check |
 | `demo/transparency/` | Compares translucent face ordering with labeled panels, a shared camera, and separate-section reference |
