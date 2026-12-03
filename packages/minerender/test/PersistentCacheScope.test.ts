@@ -57,7 +57,7 @@ test.serial("added sources scope persistent keys by their content identity", t =
     t.is(AssetLoader.persistentKey("asset"), "asset");
 });
 
-test.serial("a source without a content identity confines persisted entries to the session", t => {
+test.serial("each source without a content identity has its own scope", t => {
     const source = new StubSource(undefined);
     AssetLoader.addSource("anonymous", source);
     const scope = AssetLoader.persistentScope;
