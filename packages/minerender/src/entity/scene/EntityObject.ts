@@ -2,7 +2,7 @@ import { SceneObject } from "../../renderer/SceneObject";
 import { SceneObjectOptions } from "../../renderer/SceneObjectOptions";
 import { Caching } from "../../cache/Caching";
 import { merge } from "../../util/_internal/merge";
-import { Color, Object3D } from "three";
+import { Color, Object3D, Vector3 } from "three";
 import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshBasicMaterial } from "three";
 import { Ticker } from "../../Ticker";
 import { addWireframeToMesh } from "../../util/model";
@@ -17,6 +17,7 @@ import type { DoubleArray } from "../../model/Model";
 import type { Maybe } from "../../util/util";
 import { isMesh } from "../../util/three";
 import type { EntityAnimation } from "../EntityAnimation";
+import { separateCoplanarCubes } from "../_internal/coplanarCubes";
 import { EntityAnimationOptions, EntityAnimationPlayer, validateAnimationWeights } from "./EntityAnimationPlayer";
 import type { PalettedTextures } from "../../texture/PalettedTextures";
 import type { ItemGlint } from "../../model/ItemGlint";
@@ -284,16 +285,18 @@ export class EntityObject extends SceneObject {
             modelRoot.scale.set(-1, -1, 1);
         }
         this.add(modelRoot);
-        Object.entries(this.entityLayers).forEach(([name, layer], index) => {
+        const layers = this.entityLayers;
+        Object.entries(separateCoplanarCubes(layers)).forEach(([name, layer], index) => {
             const group = this.createGroup(`layer:${name}`);
             transformNode.add(group);
             const inward = !Materials.entityModeCulls(layer.render ?? layer.layer.render);
-            this.createPart("root", layer.layer.root, group, layer.layer.texture, Materials.MISSING_TEXTURE, index, inward, this.options.faces?.[name]);
+            this.createPart("root", layer.layer.root, layers[name].layer.root, group, layer.layer.texture, Materials.MISSING_TEXTURE, index, inward, this.options.faces?.[name]);
         });
         this.meshesCreated = true;
     }
 
-    private createPart(name: string, part: EntityModelPart, parent: Object3D, textureSize: DoubleArray, material: Material, renderOrder: number, inward: boolean = true, faces?: CubeFace[]) {
+    /** `original` is the same part before its coplanar faces were separated. */
+    private createPart(name: string, part: EntityModelPart, original: EntityModelPart, parent: Object3D, textureSize: DoubleArray, material: Material, renderOrder: number, inward: boolean = true, faces?: CubeFace[]) {
         const anchor = this.createGroup(name);
         anchor.position.fromArray(part.pose.offset);
         anchor.rotation.set(...part.pose.rotation, "ZYX");
@@ -302,7 +305,7 @@ export class EntityObject extends SceneObject {
         parent.add(anchor);
         const size = part.texture ?? textureSize;
 
-        for (const cube of part.cubes) {
+        for (const [cubeIndex, cube] of part.cubes.entries()) {
             const [width, height, depth] = cube.size;
             const [growX, growY, growZ] = cube.grow ?? [0, 0, 0];
             const texture = new MinecraftCubeTexture(...cube.uv, ...size);
@@ -322,13 +325,19 @@ export class EntityObject extends SceneObject {
                 const index = Array.from(geometry.getIndex()!.array);
                 geometry.setIndex(index.concat(index.slice().reverse()));
             }
+            // Three sorts transparent meshes by this center. Nested cubes with one center, such as the breeze's wind, must keep their order.
+            geometry.computeBoundingSphere();
+            const sphere = geometry.boundingSphere!, [x, y, z] = original.cubes[cubeIndex].origin;
+            const center = new Vector3(x + width / 2, y + height / 2, z + depth / 2);
+            sphere.radius += center.distanceTo(sphere.center);
+            sphere.center.copy(center);
             const mesh = this.createMesh(name, geometry, material);
             mesh.renderOrder = renderOrder;
             anchor.add(mesh);
             if (this.options.wireframe) this.disposeWireframes.push(addWireframeToMesh(geometry, mesh));
         }
         for (const [childName, child] of Object.entries(part.children)) {
-            this.createPart(childName, child, anchor, size, material, renderOrder, inward, faces);
+            this.createPart(childName, child, original.children[childName], anchor, size, material, renderOrder, inward, faces);
         }
     }
 

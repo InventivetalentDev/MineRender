@@ -50,7 +50,8 @@ export class Renderer implements Disposable {
             antialias: true,
             shade: true,
             autoResize: true,
-            renderAlways: false
+            renderAlways: false,
+            reversedDepth: false
         },
         composer: {
             enabled: true
@@ -193,7 +194,8 @@ export class Renderer implements Disposable {
             antialias: this.options.render.antialias,
             alpha: true,
             powerPreference: "high-performance",
-            depth: true
+            depth: true,
+            reversedDepthBuffer: this.options.render.reversedDepth
         });
 
         renderer.setClearColor(0x000000, 0);
@@ -606,6 +608,8 @@ export class Renderer implements Disposable {
             this._stats.begin();
         }
 
+        if (this.options.render.reversedDepth) this.restoreReversedDepth();
+
         if (this.options.composer.enabled && this.composer) {
             this.composer.render();
         } else {
@@ -619,6 +623,14 @@ export class Renderer implements Disposable {
             this._stats.end();
         }
 
+    }
+
+    /** three's `resetState()`, which callers need when they share the WebGL context, switches back to standard depth. */
+    private restoreReversedDepth(): void {
+        const { capabilities, state } = this.renderer;
+        if (!capabilities.reversedDepthBuffer || state.buffers.depth.getReversed()) return;
+        state.buffers.depth.setReversed(true);
+        state.buffers.depth.setClear(1);
     }
 
     //</editor-fold>
@@ -832,6 +844,13 @@ export interface RenderOptions {
     autoResize: boolean;
     /** Draws even when the scene is unchanged, while still respecting `fpsLimit`. */
     renderAlways: boolean;
+    /**
+     * Stores depth with the far plane at 0 (default false), so thin layers such as rails and carpets stop flickering
+     * against the block below in distant views. Needs the `EXT_clip_control` extension; without it, three.js logs a warning
+     * and uses standard depth. `renderer.renderer.capabilities.reversedDepthBuffer` reports whether it is active.
+     * Do not use the camera with another renderer that has standard depth.
+     */
+    reversedDepth?: boolean;
 }
 
 /** Effects settings passed as `composer` in the Renderer constructor options. */

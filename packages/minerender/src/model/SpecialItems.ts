@@ -245,6 +245,8 @@ export class SpecialItems {
     /** An owned material with model-preview shading; its entity texture remains shared. */
     public static createMaterial(source: MeshBasicMaterial, shade: boolean): MeshBasicMaterial {
         const material = source.clone();
+        // clone() drops the hook that adapts polygon offsets to reversed depth.
+        material.onBeforeRender = source.onBeforeRender;
         if (shade) {
             // Edits three's built-in shader text: a replace that finds nothing fails silently. test/ShaderPatches.test.ts checks every target.
             material.onBeforeCompile = shader => {

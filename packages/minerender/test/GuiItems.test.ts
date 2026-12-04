@@ -1,7 +1,7 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
 import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
-import { Box3, ClampToEdgeWrapping, Color, CustomBlending, EqualDepth, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, OneFactor, Raycaster, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector3, ZeroFactor } from "three";
+import { Box3, ClampToEdgeWrapping, Color, CustomBlending, EqualDepth, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, NotEqualDepth, OneFactor, Raycaster, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector3, ZeroFactor } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { Entities } from "../src/assets/Entities";
 import { Models } from "../src/assets/Models";
@@ -108,6 +108,11 @@ test.serial("item glint separates instances and owns its animated pass while sha
     t.deepEqual([material.blending, material.blendSrc, material.blendDst, material.blendSrcAlpha, material.blendDstAlpha],
         [CustomBlending, SrcColorFactor, OneFactor, ZeroFactor, OneFactor]);
     t.is(material.depthFunc, EqualDepth);
+    for (const reversed of [true, false]) {
+        const renderer = { state: { buffers: { depth: { getReversed: () => reversed } } } } as unknown as WebGLRenderer;
+        material.onBeforeRender(renderer, {} as never, {} as never, pass.geometry, pass, {} as never);
+        t.is(material.depthFunc, reversed ? NotEqualDepth : EqualDepth);
+    }
     t.false(material.depthWrite);
     t.true(material.forceSinglePass);
     t.is(material.uniforms.baseMap.value, (base.material as ShaderMaterial).uniforms.map.value);

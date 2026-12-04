@@ -6,6 +6,7 @@ import { classicSkinGeometries, SkinGeometries, slimSkinGeometries } from "../Sk
 import { Axis } from "../../Axis";
 import { Materials } from "../../Materials";
 import { merge } from "../../util/_internal/merge";
+import { COPLANAR_STEP } from "../../util/_internal/coplanarStep";
 import { SceneObjectOptions } from "../../renderer/SceneObjectOptions";
 import { DeepPartial, toRadians } from "../../util/util";
 import { SkinTextures } from "../SkinTextures";
@@ -20,6 +21,15 @@ let EntityObjectClass: typeof EntityObject | undefined;
 function hasCubes(part: EntityModelPart): boolean {
     return part.cubes.length > 0 || Object.values(part.children).some(hasCubes);
 }
+
+/**
+ * Vanilla's limbs overlap each other and the body in the same planes, which flickers.
+ * These parts grow by this many steps, so later parts in vanilla's draw order end up on top.
+ */
+const COPLANAR_STEPS: Partial<Record<SkinPart, number>> = {
+    rightArm: 1, rightSleeve: 1, leftArm: 1, leftSleeve: 1,
+    rightLeg: 2, rightTrousers: 2, leftLeg: 3, leftTrousers: 3
+};
 
 // Vanilla raises upside-down players by their 1.8-block height plus 0.1, before the 15/16 player scale.
 const UPSIDE_DOWN_OFFSET = (1.8 + 0.1) * 16 / 0.9375;
@@ -219,12 +229,15 @@ export class SkinObject extends SceneObject {
         if (armor) {
             const Armor = ArmorClass ??= (await import("../../armor/Armor")).Armor;
             const EntityObject = EntityObjectClass ??= (await import("../../entity/scene/EntityObject")).EntityObject;
+            const { separateCoplanarCubes } = await import("../../entity/_internal/coplanarCubes");
             const model = await Armor.getEntity(armor);
             if (model) {
+                // Each part becomes its own object, so pieces on different parts are separated first.
+                const armorLayers = separateCoplanarCubes(model.layers!);
                 const parts = { head: "head", body: "body", left_arm: "leftArm", right_arm: "rightArm", left_leg: "leftLeg", right_leg: "rightLeg" };
                 for (const [name, part] of Object.entries(parts)) {
                     const layers: Record<string, EntityLayer> = {};
-                    for (const [draw, layer] of Object.entries(model.layers!)) {
+                    for (const [draw, layer] of Object.entries(armorLayers)) {
                         const child = layer.layer.root.children[name];
                         if (!child || !hasCubes(child)) continue;
                         // The skin group supplies the dataset part's pivot; nested parts retain their own poses.
@@ -334,7 +347,9 @@ export class SkinObject extends SceneObject {
     protected getBoxGeometry(part: SkinPart): BoxGeometry {
         const coordinates: SkinTextureCoordinates = this.slim ? slimSkinTextureCoordinates : classicSkinTextureCoordinates;
         const geometries: SkinGeometries = this.slim ? slimSkinGeometries : classicSkinGeometries;
-        return this._getBoxGeometryFromDimensions(geometries[part], coordinates[part], [64, 64], [64, 64]);
+        const grow = (COPLANAR_STEPS[part] ?? 0) * COPLANAR_STEP * 2;
+        const [width, height, depth] = geometries[part];
+        return this._getBoxGeometryFromDimensions([width + grow, height + grow, depth + grow], coordinates[part], [64, 64], [64, 64]);
     }
 
 

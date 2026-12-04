@@ -43,7 +43,12 @@ function texture(t: ExecutionContext, slim = false, legacy = false) {
     return { material, slim, legacy };
 }
 
-const armWidth = (skin: SkinObject) => skin.getMeshByName("leftArm")!.geometry.boundingBox!.getSize(new Vector3()).x;
+const armWidth = (skin: SkinObject) => Math.round(skin.getMeshByName("leftArm")!.geometry.boundingBox!.getSize(new Vector3()).x * 10) / 10;
+
+/** Compares with vanilla's bounds, allowing for the growth that keeps overlapping limbs out of each other's planes. */
+function boundsAre(t: ExecutionContext, actual: number[][], expected: number[][], message?: string) {
+    t.true(actual.flat().every((value, index) => Math.abs(value - expected.flat()[index]) < 0.01), `${message ?? ""} ${JSON.stringify(actual)}`);
+}
 
 test.serial("slim selected before initialization uses three-unit arms and the slim skin texture regions", async t => {
     const create = fixture(t);
@@ -56,7 +61,7 @@ test.serial("slim selected before initialization uses three-unit arms and the sl
     t.is(skin.getGroupByName("rightArm")!.position.x, -5);
     for (const part of arms) {
         const size = skin.getMeshByName(part)!.geometry.boundingBox!.getSize(new Vector3());
-        t.deepEqual(size.toArray().map(value => Math.round(value * 1000) / 1000),
+        t.deepEqual(size.toArray().map(value => Math.round(value * 10) / 10),
             part.endsWith("Sleeve") ? [3.5, 12.5, 4.5] : [3, 12, 4]);
     }
     for (const [part, face, rectangle] of [
@@ -96,17 +101,17 @@ test.serial("skin bounds, posed joints and trouser end faces match the vanilla p
         leftTrousers: [[-0.35, -0.25, -2.25], [4.15, 12.25, 2.25]],
         rightTrousers: [[-4.15, -0.25, -2.25], [0.35, 12.25, 2.25]]
     };
-    for (const [part, box] of Object.entries(expected)) t.deepEqual(bounds(part), box, part);
+    for (const [part, box] of Object.entries(expected)) boundsAre(t, bounds(part), box, part);
     t.deepEqual(facePixels(skin, "rightTrousers", 2), [[4, 32], [8, 32], [4, 36], [8, 36]]);
     t.deepEqual(facePixels(skin, "rightTrousers", 3), [[8, 36], [12, 36], [8, 32], [12, 32]]);
     for (const part of ["body", "leftArm", "rightArm", "leftLeg"]) skin.getGroupByName(part)!.rotation.z = Math.PI / 2;
-    t.deepEqual(bounds("body"), [[0, 20, -2], [12, 28, 2]]);
-    t.deepEqual(bounds("leftArm"), [[3, 21, -2], [15, 25, 2]]);
-    t.deepEqual(bounds("rightArm"), [[-7, 19, -2], [5, 23, 2]]);
-    t.deepEqual(bounds("leftLeg"), [[1.9, 10, -2], [13.9, 14, 2]]);
+    boundsAre(t, bounds("body"), [[0, 20, -2], [12, 28, 2]]);
+    boundsAre(t, bounds("leftArm"), [[3, 21, -2], [15, 25, 2]]);
+    boundsAre(t, bounds("rightArm"), [[-7, 19, -2], [5, 23, 2]]);
+    boundsAre(t, bounds("leftLeg"), [[1.9, 10, -2], [13.9, 14, 2]]);
     skin.setSlim(true);
-    t.deepEqual(bounds("leftArm"), [[3, 21, -2], [15, 24, 2]]);
-    t.deepEqual(bounds("rightArm"), [[-7, 20, -2], [5, 23, 2]]);
+    boundsAre(t, bounds("leftArm"), [[3, 21, -2], [15, 24, 2]]);
+    boundsAre(t, bounds("rightArm"), [[-7, 20, -2], [5, 23, 2]]);
 });
 
 test.serial("the player faces +Z with its right side on -X and raises limbs forward with a negative X rotation", async t => {
@@ -191,9 +196,9 @@ test.serial("upside-down players turn around vanilla's raised pivot under caller
         return [box.min.toArray(), box.max.toArray()].map(point => point.map(value => Math.round(value * 1e6) / 1e6 || 0));
     };
     // Vanilla's head top lands 0.024 blocks above the ground, 0.4267 units before its 15/16 player scale.
-    t.deepEqual(bounds(skin, "head"), [[6, 0.426667, -4], [14, 8.426667, 4]]);
-    t.deepEqual(bounds(skin, "leftArm"), [[2, 8.426667, -2], [6, 20.426667, 2]]);
-    t.deepEqual(bounds(skin, "rightLeg"), [[9.9, 20.426667, -2], [13.9, 32.426667, 2]]);
+    boundsAre(t, bounds(skin, "head"), [[6, 0.426667, -4], [14, 8.426667, 4]]);
+    boundsAre(t, bounds(skin, "leftArm"), [[2, 8.426667, -2], [6, 20.426667, 2]]);
+    boundsAre(t, bounds(skin, "rightLeg"), [[9.9, 20.426667, -2], [13.9, 32.426667, 2]]);
     const late = create({ upsideDown: true });
     await late.init();
     await late.setCapeTexture("cape");
@@ -214,7 +219,7 @@ test.serial("upside-down players turn around vanilla's raised pivot under caller
     t.is(changes, 0);
     skin.setUpsideDown(false);
     t.is(changes, 1);
-    t.deepEqual(bounds(skin, "leftArm"), [[14, 12, -2], [18, 24, 2]]);
+    boundsAre(t, bounds(skin, "leftArm"), [[14, 12, -2], [18, 24, 2]]);
     t.is(head.rotation.x, 0.4);
     t.deepEqual(skin.position.toArray(), [10, 0, 0]);
     t.deepEqual([skin.rotation.x, skin.rotation.y, skin.rotation.z], [0, 0, 0]);
@@ -417,4 +422,24 @@ test.serial("failed loads reject without replacing the displayed skin and can be
     };
     await skin.setLegacy(false);
     t.true(changes > 0);
+});
+
+test.serial("limbs and their overlays do not share planes with the body or each other", async t => {
+    const create = fixture(t);
+    for (const slim of [false, true]) {
+        const skin = create({ slim });
+        await skin.init();
+        skin.updateMatrixWorld(true);
+        for (const parts of [["body", "leftArm", "rightArm", "leftLeg", "rightLeg"], ["jacket", "leftSleeve", "rightSleeve", "leftTrousers", "rightTrousers"]]) {
+            const boxes = parts.map(name => new Box3().setFromObject(skin.getMeshByName(name)!));
+            boxes.forEach((box, index) => boxes.slice(index + 1).forEach((other, next) => {
+                if (box.clone().intersect(other).getSize(new Vector3()).toArray().some(size => size <= 0.01)) return;
+                // The overlap is a thin strip on the front, so the part that vanilla draws last has to be in front there.
+                t.true(Math.abs(box.max.z - other.max.z) > 0.0015, `${parts[index]} and ${parts[index + next + 1]}`);
+            }));
+        }
+        const front = (name: string) => new Box3().setFromObject(skin.getMeshByName(name)!).max.z;
+        t.true(front("leftSleeve") > front("jacket"));
+        t.true(front("leftLeg") > front("rightLeg"));
+    }
 });
