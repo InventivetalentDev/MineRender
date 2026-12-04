@@ -1,6 +1,6 @@
 import test from "ava";
-import { AssetKey, AssetLoader, AssetParser, AssetSource, shutdown } from "../src";
-import type { MinecraftAsset, Maybe } from "../src";
+import { AssetKey, AssetLoader, AssetParser, AssetSource, Caching, ModelTextures, shutdown } from "../src";
+import type { MinecraftAsset, Maybe, TextureAsset } from "../src";
 
 class StubSource extends AssetSource {
     constructor(private readonly load: (key: AssetKey) => Promise<unknown>,
@@ -183,4 +183,42 @@ test.serial("getAll keeps its source snapshot while an asynchronous filter is pe
 
     t.deepEqual(await pending, [original]);
     t.deepEqual(await AssetLoader.getAll(key, AssetParser.JSON), [replacement]);
+});
+
+test.serial("a moved texture is found in the highest-priority source, and the missing path is requested once", async t => {
+    t.teardown(() => Caching.clear());
+    const old = new AssetKey("minecraft", "trident", "textures", "entity", "assets", ".png");
+    const moved = new AssetKey("minecraft", "trident/trident", "textures", "entity", "assets", ".png");
+    const calls: string[] = [];
+    const source = (name: string, available?: AssetKey) => new StubSource(async key => {
+        calls.push(`${name}:${key.getFullPath()}`);
+        return key.getFullPath() === available?.getFullPath() ? { name } : undefined;
+    });
+    AssetLoader.addSource("test-low", source("low", old));
+    AssetLoader.addSource("test-high", source("high", moved));
+    for (let index = 0; index < 3; index++) t.is((await ModelTextures.findFirst([old, moved])).getFullPath(), moved.getFullPath());
+    t.deepEqual(await ModelTextures.preload(moved), { name: "high", key: moved } as unknown as TextureAsset);
+    t.deepEqual(calls, ["high:entity/trident", "high:entity/trident/trident"]);
+
+    // Without any match the first key is returned, and a later call looks again.
+    AssetLoader.removeSource("test-low");
+    AssetLoader.removeSource("test-high");
+    AssetLoader.addSource("test-low", source("empty"));
+    Caching.clear();
+    calls.length = 0;
+    for (let index = 0; index < 2; index++) t.is(await ModelTextures.findFirst([old, moved]), old);
+    t.is(calls.length, 4);
+});
+
+test.serial("a cache clear during a moved texture lookup discards the old source's texture", async t => {
+    t.teardown(() => Caching.clear());
+    const old = new AssetKey("minecraft", "trident", "textures", "entity", "assets", ".png");
+    let finish!: (value: unknown) => void;
+    AssetLoader.addSource("test-low", new StubSource(() => new Promise(resolve => { finish = resolve; })));
+    const pending = ModelTextures.findFirst([old]);
+    await new Promise(resolve => setImmediate(resolve));
+    Caching.clear();
+    finish({});
+    t.is(await pending, old);
+    t.is(Caching.textureAssetCache.getIfPresent(old.serialize()), undefined);
 });

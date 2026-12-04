@@ -1,4 +1,5 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { Box3, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Texture, Vector3 } from "three";
 import { AssetKey, BasicAssetKey } from "../src/assets/AssetKey";
@@ -71,6 +72,7 @@ function fixture(t: ExecutionContext, prepareModel?: (model: EntityModel) => voi
     ModelTextures.getMeta = async () => undefined;
     ModelTextures.preload = async key => Caching.textureAssetCache.get(key.serialize(), async () => ({ key } as TextureAsset));
     Entities.getLayerList = async () => ["main"];
+    installPreloadedTextureSource(t);
     Entities.getEntity = async (key, texture, options) => {
         requests.push({ key, texture, options });
         const id = key.path;
