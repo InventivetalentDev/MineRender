@@ -6,7 +6,9 @@ import { AssetParser } from "./source";
 import { Caching } from "../cache/Caching";
 import type { EntityLayer, EntityModel, EntityModelPart, EntityTransformOp } from "../entity/EntityModel";
 import type { MinecraftAsset } from "../MinecraftAsset";
+import type { BlockState } from "../model/block/BlockState";
 import type { BlockStateProperties } from "../model/block/BlockStateProperties";
+import { BlockStateResolver } from "../model/block/BlockStateResolver";
 import type { TripleArray } from "../model/Model";
 import type { Maybe } from "../util";
 import { logger } from "../util/log";
@@ -22,8 +24,8 @@ export interface BlockEntityPart {
     textureLocation?: string;
     /** Replaces the model's own root transform. */
     transform?: EntityTransformOp[];
-    /** Replaces the baked poses of named model parts. */
-    pose?: Record<string, EntityModelPart["pose"]>;
+    /** Replaces values in the baked poses of named model parts; `root` is the layer's root part. */
+    pose?: Record<string, Partial<EntityModelPart["pose"]>>;
     /** Blockstate multipart syntax: every property must match, and "a|b" matches either value. */
     when?: Record<string, string>;
 }
@@ -74,6 +76,17 @@ export class BlockEntities {
         return index ?? {};
     }
 
+    /**
+     * Whether the block draws entity models in this state, in addition to its block model. Such blocks keep individual
+     * objects in a world. Omitted properties take their default values.
+     */
+    public static async hasRenderer(blockState: BlockState, properties?: BlockStateProperties): Promise<boolean> {
+        const key = blockState.key;
+        if (!key) return false;
+        const index = await this.getIndex(key.root), id = key.toNamespacedString();
+        return !!this.entry(index, id) && !!this.resolve(index, id, { ...await BlockStateResolver.defaults(blockState), ...properties });
+    }
+
     /** The index entry of a block ID such as `minecraft:chest`. */
     public static entry(index: BlockEntityIndex, block: string): Maybe<BlockEntityEntry> {
         const entry = Object.prototype.hasOwnProperty.call(index, block) ? index[block] : undefined;
@@ -109,11 +122,14 @@ export class BlockEntities {
     public static applyPart(model: EntityModel, part: BlockEntityPart): EntityModel {
         const { transform = model.transform, pose } = part;
         if (!pose) return { ...model, transform };
-        const posePart = (name: string, source: EntityModelPart): EntityModelPart => ({
-            ...source, pose: Object.prototype.hasOwnProperty.call(pose, name) ? pose[name] : source.pose,
-            children: Object.fromEntries(Object.entries(source.children).map(([child, value]) => [child, posePart(child, value)]))
+        // As in animations, `root` is the layer's root part, even when a part further down has the same name.
+        const { root, ...parts } = pose;
+        const posePart = (source: EntityModelPart, override?: Partial<EntityModelPart["pose"]>): EntityModelPart => ({
+            ...source, pose: { ...source.pose, ...override },
+            children: Object.fromEntries(Object.entries(source.children).map(([name, child]) =>
+                [name, posePart(child, Object.prototype.hasOwnProperty.call(parts, name) ? parts[name] : undefined)]))
         });
-        const poseLayer = <T extends EntityLayer>(source: T): T => ({ ...source, layer: { ...source.layer, root: posePart("", source.layer.root) } });
+        const poseLayer = <T extends EntityLayer>(source: T): T => ({ ...source, layer: { ...source.layer, root: posePart(source.layer.root, root) } });
         return {
             ...poseLayer(model), transform,
             layers: model.layers && Object.fromEntries(Object.entries(model.layers).map(([name, layer]) => [name, poseLayer(layer)]))

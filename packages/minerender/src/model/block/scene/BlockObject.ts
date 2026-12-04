@@ -10,7 +10,7 @@ import { Maybe } from "../../../util/util";
 import { MineRenderError } from "../../../error/MineRenderError";
 import { BlockStateProperties, BlockStatePropertyDefaults } from "../BlockStateProperties";
 import { InstanceReference, isInstanceReference } from "../../../instance/InstanceReference";
-import { AssetKey, BasicAssetKey } from "../../../assets/AssetKey";
+import { AssetKey } from "../../../assets/AssetKey";
 import { BlockTints } from "../BlockTints";
 import { ModelCulling } from "../../ModelCulling";
 import { BlockStateResolver } from "../BlockStateResolver";
@@ -160,7 +160,8 @@ export class BlockObject extends SceneObject {
                     texture = (await PlayerHeadTextures.get(undefined, key.root)).texture;
                 }
                 if (texture) texture.root = key.root;
-                const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
+                const modelKey = new AssetKey(namespace, path, undefined, undefined, "entity-models", ".json", key.root);
+                const entity = await Entities.getEntity(modelKey, texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
                 const object = await this.scene.addEntity(BlockEntities.applyPart(entity, part), { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);

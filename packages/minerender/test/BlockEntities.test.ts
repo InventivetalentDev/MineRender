@@ -3,7 +3,7 @@ import test, { ExecutionContext } from "ava";
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
-import { BlockEntities, BlockEntityIndex } from "../src/assets/BlockEntities";
+import { BlockEntities, BlockEntityIndex, BlockEntityPart } from "../src/assets/BlockEntities";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Entities } from "../src/assets/Entities";
 import { Models } from "../src/assets/Models";
@@ -290,24 +290,44 @@ test.serial("placed player heads pass the default slim Steve texture to the enti
 test.serial("a part's transform and pose replace the model's own without changing the loaded model", async t => {
     const { scene } = fixture(t);
     const transform = [{ translate: [8, 17, 8] as [number, number, number] }];
-    const pose = { lid: { offset: [0, 0, -1], rotation: [0, 3, 0] } } satisfies Record<string, EntityModelPart["pose"]>;
-    const leaf = (): EntityModelPart => ({ pose: { offset: [1, 2, 3], rotation: [0, 0, 0] }, cubes: [], children: {} });
-    const layer = { texture: [64, 64] as [number, number], root: { ...leaf(), children: { body: { ...leaf(), children: { lid: leaf() } } } } };
+    const pose = { lid: { offset: [0, 0, -1], rotation: [0, 3, 0] }, root: { offset: [8, 1, 2] } } satisfies BlockEntityPart["pose"];
+    const leaf = (): EntityModelPart => ({ pose: { offset: [1, 2, 3], rotation: [0, 0, 0], scale: [2, 1, 1] }, cubes: [], children: {} });
+    const layer = { texture: [64, 64] as [number, number], root: { ...leaf(), children: { root: { ...leaf(), children: { lid: leaf() } } } } };
     const key = AssetKey.parse("entity-models", "minecraft:book");
     const model = { id: "minecraft:book", key, layer, transform: [], layers: { main: { key, layer } } };
-    Entities.getEntity = async () => model;
+    const roots: unknown[] = [];
+    Entities.getEntity = async key => { roots.push((key as AssetKey).root); return model; };
     BlockEntities.getIndex = async () => ({
         "minecraft:lectern": { parts: [{ model: "minecraft:book", transform, pose, when: { has_book: "true" } }, { model: "minecraft:book" }] }
     });
-    const block = await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:lectern")))!,
-        { initialState: { has_book: "true" } }) as BlockObject;
+    const blockKey = AssetKey.parse("blockstates", "minecraft:lectern");
+    blockKey.root = "https://example.test/1.16.5";
+    const block = await scene.addBlock((await BlockStates.get(blockKey))!, { initialState: { has_book: "true" } }) as BlockObject;
+    // The entity model comes from the same version as the block.
+    t.deepEqual(roots, [blockKey.root, blockKey.root]);
     t.teardown(() => block.dispose());
     const [posed, plain] = block.blockEntities.map(object => object.entity);
     t.is(posed.transform, transform);
     for (const { root } of [posed.layer, posed.layers!.main.layer]) {
-        t.deepEqual([root.pose, root.children.body.pose, root.children.body.children.lid.pose], [leaf().pose, leaf().pose, pose.lid]);
+        const lid = root.children.root.children.lid;
+        t.deepEqual([root.pose, root.children.root.pose, lid.pose],
+            [{ ...leaf().pose, offset: [8, 1, 2] }, leaf().pose, { ...pose.lid, scale: [2, 1, 1] }]);
     }
-    t.deepEqual([plain.transform, plain.layer, layer.root.children.body.children.lid.pose], [[], layer, leaf().pose]);
+    t.deepEqual([plain.transform, plain.layer, layer.root.children.root.children.lid.pose], [[], layer, leaf().pose]);
+});
+
+test.serial("a listed block has a renderer only in states that draw a part", async t => {
+    fixture(t);
+    BlockEntities.getIndex = async () => ({
+        "minecraft:lectern": { parts: [{ model: "minecraft:book", when: { has_book: "true" } }] }, "minecraft:bell": { parts: [{ model: "minecraft:bell" }] }
+    });
+    const hasRenderer = async (id: string, properties?: Record<string, string>) =>
+        BlockEntities.hasRenderer((await BlockStates.get(AssetKey.parse("blockstates", id)))!, properties);
+    t.deepEqual(await Promise.all([hasRenderer("minecraft:lectern", { has_book: "true" }), hasRenderer("minecraft:lectern", { has_book: "false" }),
+        hasRenderer("minecraft:lectern"), hasRenderer("minecraft:bell"), hasRenderer("minecraft:stone")]), [true, false, false, true, false]);
+    // An omitted property takes its default, as it does when the block is drawn.
+    BlockStates.getDefaultState = async () => ({ has_book: { default: "true", options: ["true", "false"] } }) as unknown as Awaited<ReturnType<typeof BlockStates.getDefaultState>>;
+    t.true(await hasRenderer("minecraft:lectern"));
 });
 
 test.serial("each block-entity part is placed while the next part is still loading", async t => {
