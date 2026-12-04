@@ -22,14 +22,15 @@ These paths are relative to the development server root:
 | Page | Content |
 |---|---|
 | `editor/` | Mixed scenes with object controls, transforms, animations, import, and export |
-| `demo/block/` | Blockstates with property pickers, multipart models, block entities, tints |
+| `demo/block/` | Blockstates with property pickers, multipart models, block entities, tints, animated textures |
 | `demo/item/` | Item definitions or model files, display poses, tints, data components and properties, banner, shield, shulker box, trident, and bundle previews |
-| `demo/skin/` | Player skins and capes, worn and standalone armor, model/layout overrides, poses, visible parts |
+| `demo/skin/` | Player skins and capes, worn and standalone armor, model/layout overrides, ears, upside-down players, poses, visible parts |
 | `demo/entity/` | Dataset passes or manual layers, states, tints, texture overrides, keyframe animations |
-| `demo/gui/` | Chest, recipe, boss bar, and book layouts, custom texture/item/text layers, layer JSON |
+| `demo/gui/` | Chest, recipe, boss bar, book, and tooltip layouts, custom texture/item/text layers, layer JSON |
 | `demo/structure/` | Built-in structures, local `.nbt`/`.schematic`/`.schem`/`.litematic`/`.mca` files, random block workloads, section meshing, block edits |
 | `demo/world/` | Local Java world folders and region files, dimension selection, view-center chunk streaming, and a generated sample world with light, mobs, and biomes |
 | `demo/custom_model/` | Java model JSON editor |
+| `demo/gallery/` | `ImageRenderer` pictures of items, blocks, entities, and default players, rendered as they scroll into view, with tooltips and links to the playgrounds |
 | `demo/exports/` | Image, video, and 3D export of a small instanced scene |
 | `demo/materials/` | Canvas material shader regression check |
 | `demo/transparency/` | Compares translucent face ordering with labeled panels, a shared camera, and separate-section reference |

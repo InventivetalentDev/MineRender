@@ -24,7 +24,7 @@ function gate<T = void>() {
 
 function fixture(t: ExecutionContext) {
     const scene = new MineRenderScene(), camera = new OrthographicCamera();
-    const resizes: number[][] = [], draws: { scratch: MineRenderScene; frustum: number[]; position: number[] }[] = [];
+    const resizes: number[][] = [], draws: { scratch: MineRenderScene; frustum: number[]; position: number[]; immediate?: boolean }[] = [];
     const settings = { lost: false, limited: false, disposals: 0, encode: async () => png() };
     const context = { drawingBufferWidth: 1, drawingBufferHeight: 1, isContextLost: () => settings.lost };
     const target = {
@@ -37,10 +37,10 @@ function fixture(t: ExecutionContext) {
             context.drawingBufferHeight = height;
             camera.left = camera.right = camera.top = camera.bottom = 0;
         },
-        toBlob() {
+        toBlob(_trim?: boolean, _mime?: string, _quality?: number, immediate?: boolean) {
             const scratch = scene.children[0] as MineRenderScene;
             draws.push({ scratch, frustum: [camera.left, camera.right, camera.bottom, camera.top, camera.near, camera.far],
-                position: camera.position.toArray() });
+                position: camera.position.toArray(), immediate });
             return settings.encode();
         },
         dispose() { settings.disposals++; }
@@ -148,21 +148,56 @@ test("GUI layers and definitions use slot bounds even without a mesh", async t =
     await t.throwsAsync(images.render({ type: "gui", layers: [], scale: [NaN, 1, 1] }, size), { message: /finite number/ });
 });
 
-test.serial("limits loads to eight and orders waiting jobs by stable, raised priority", async t => {
+test.serial("limits loads to eight and starts waiting jobs by priority, then in request order", async t => {
     const { images } = fixture(t);
     const occupied = gate(), started: number[] = [];
-    const running = Array.from({ length: 8 }, () => images.render(async () => {
-        started.push(-1);
-        await occupied.promise;
-    }, size));
+    const running = Array.from({ length: 8 }, () => images.render(() => occupied.promise, { ...size, priority: 5 }));
     stubGui(t, layers => { started.push(layers[0].position![0]); });
     const waiting = [images.render(slot(0), size), images.render(slot(1), { ...size, priority: 2 }),
         images.render(slot(2), { ...size, priority: 2 }), images.render(slot(3), size),
-        images.render(slot(3), { ...size, priority: 3 })];
-    t.deepEqual(started, Array(8).fill(-1));
+        images.render(slot(3), { ...size, priority: 3 }), images.render(slot(4), { ...size, priority: 5 })];
+    t.deepEqual(started, []);
     occupied.release();
     await Promise.all([...running, ...waiting]);
-    t.deepEqual(started.slice(8), [3, 1, 2, 0]);
+    t.deepEqual(started, [4, 3, 1, 2, 0]);
+});
+
+test.serial("a higher priority starts while lower ones fill the limit, up to sixteen loads", async t => {
+    const { images } = fixture(t);
+    const lower = gate(), higher = gate(), started: number[] = [];
+    stubGui(t, layers => {
+        const [x] = layers[0].position!;
+        started.push(x);
+        return (x < 10 ? lower : higher).promise;
+    });
+    const request = (from: number, count: number, priority: number) =>
+        Array.from({ length: count }, (_, index) => images.render(slot(from + index), { ...size, priority }));
+    const low = request(0, 9, 0);
+    t.deepEqual(started, [0, 1, 2, 3, 4, 5, 6, 7]);
+    const raised = images.render(slot(8), { ...size, priority: 1 });
+    t.deepEqual(started.slice(8), [8]);
+    const high = request(10, 8, 2);
+    t.deepEqual(started.slice(9), [10, 11, 12, 13, 14, 15, 16]);
+    higher.release();
+    await Promise.all(high);
+    t.is(started.length, 17);
+    lower.release();
+    await Promise.all([...low, raised]);
+});
+
+test.serial("draws loaded images by priority and encodes those ahead of lower ones immediately", async t => {
+    const { images, draws } = fixture(t);
+    const load = gate(), layers = [0, 1, 2, 3].map(slot), drawn: number[] = [];
+    stubGui(t, () => load.promise);
+    const priorities = [0, 1, 0, 2];
+    const results = layers.map((content, index) => images.render(content, { ...size, priority: priorities[index] })
+        .then(() => drawn.push(index)));
+    // A second request raises the priority of an image that is already loading.
+    results.push(images.render(layers[2], { ...size, priority: 3 }).then(() => 0));
+    load.release();
+    await Promise.all(results);
+    t.deepEqual(drawn, [2, 3, 1, 0]);
+    t.deepEqual(draws.map(({ immediate }) => immediate), [true, true, true, false]);
 });
 
 test.serial("equal requests share a load and one caller can abort independently", async t => {

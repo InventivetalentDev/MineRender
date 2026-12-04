@@ -1,4 +1,4 @@
-import { dispose, examples, methods, outputs, run as measure, verify as check, type Preview, type RunOptions } from "./benchmark";
+import { dispose, examples, hover as measureHover, methods, outputs, run as measure, verify as check, type Preview, type RunOptions } from "./benchmark";
 import { stages } from "./timing";
 
 const form = document.querySelector<HTMLFormElement>("#image-benchmark")!;
@@ -114,6 +114,23 @@ const verify = () => execute(async () => {
     return result;
 });
 
+const hover = ({ repeats = 15 } = {}) => execute(async () => {
+    const report = [];
+    for (const fontLoaded of [false, true]) {
+        const runs: Awaited<ReturnType<typeof measureHover>>[] = [];
+        for (let repeat = 1; repeat <= repeats; repeat++) {
+            status.textContent = `Requesting a tooltip ${fontLoaded ? "with a loaded font" : "that loads its font"} (${repeat}/${repeats}).`;
+            runs.push(await measureHover(fontLoaded));
+        }
+        const median = (key: keyof typeof runs[number]) => runs.map(run => run[key]).sort((a, b) => a - b)[Math.floor(repeats / 2)];
+        report.push({ fontLoaded, tooltipMs: median("tooltipMs"), iconsFinished: median("iconsFinished"), totalMs: median("totalMs"), runs });
+    }
+    summary.textContent = report.map(({ fontLoaded, tooltipMs, iconsFinished, totalMs }) =>
+        `Tooltip ${fontLoaded ? "with a loaded font" : "that loads its font"}: ${tooltipMs.toFixed(1)} ms, `
+        + `${iconsFinished} icons finished by then, all 24 after ${totalMs.toFixed(1)} ms.`).join(" ");
+    return report;
+});
+
 function updateMethodControls() {
     manualControls.forEach(control => { control.disabled = methodSelect.value === "ImageRenderer"; });
 }
@@ -129,13 +146,14 @@ for (const button of buttons) {
     if (button.dataset.set) button.addEventListener("click", () => { void runSet(button.dataset.set!).catch(() => {}); });
 }
 document.querySelector("#verify")!.addEventListener("click", () => { void verify().catch(() => {}); });
+document.querySelector("#hover")!.addEventListener("click", () => { void hover().catch(() => {}); });
 document.querySelector("#examples")!.addEventListener("click", () => {
     void execute(async () => {
         status.textContent = "Rendering examples.";
         show(await examples(), true);
     }).catch(() => {});
 });
-Object.assign(window, { imageBenchmark: { run, runSet, verify, results } });
+Object.assign(window, { imageBenchmark: { run, runSet, verify, hover, results } });
 window.addEventListener("pagehide", event => {
     if (event.persisted) return;
     show([]);

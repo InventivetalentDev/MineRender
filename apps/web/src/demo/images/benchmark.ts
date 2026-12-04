@@ -49,6 +49,7 @@ function getRenderer(method: RunOptions["method"]) {
     return renderer;
 }
 
+const iconOptions: ImageOptions = { size: [96, 96], frame: [-2, -2, 20, 20] };
 const iconLayers = (id: string): GuiLayer[] => [{ item: `minecraft:item/${id}`, size: [16, 16] }];
 const tooltipLayers = (index: number) => GuiHelper.tooltip(tooltips[index % tooltips.length], { maxWidth: 130 });
 
@@ -144,7 +145,7 @@ async function pass(renderer: Renderer, options: RunOptions, ids: string[], skin
                         ? await images.render(scene => scene.addSkin(skins[index]),
                             { size: [96, 192], frame: [-9.6, -35.2, 19.2, 38.4], direction: [0, 0, 1] })
                         : options.content === "icons"
-                            ? await images.render(iconLayers(id), { size: [96, 96], frame: [-2, -2, 20, 20] })
+                            ? await images.render(iconLayers(id), iconOptions)
                             : await images.render(await tooltipLayers(index), { scale: 4 });
                     finish(index, image.blob);
                 } catch (error) {
@@ -176,6 +177,8 @@ function clearAssets() {
     Caching.clear();
 }
 
+const clearStoredAssets = () => Promise.all([Models.clearCache(), BlockStates.clearCache(), ModelTextures.clearCache()]);
+
 export async function run(options: RunOptions, show: (previews: Preview[]) => void, inspect?: Inspect) {
     const loads = options.method === "ImageRenderer" ? 8 : options.loads;
     if (![options.count, loads].every(value => Number.isSafeInteger(value) && value > 0)) {
@@ -196,7 +199,7 @@ export async function run(options: RunOptions, show: (previews: Preview[]) => vo
     try {
         if (options.source === "pack") AssetLoader.addSource(packKey, await packSource([...icons, ...list]));
         Caching.clear();
-        if (options.cache === "cold") await Promise.all([Models.clearCache(), BlockStates.clearCache(), ModelTextures.clearCache()]);
+        if (options.cache === "cold") await clearStoredAssets();
         else {
             const warmup = await pass(renderer, options, ids, skins);
             warmup.captured.forEach(output => { if (output instanceof ImageBitmap) output.close(); });
@@ -274,6 +277,29 @@ export async function verify(execute: (options: RunOptions, inspect: Inspect) =>
         blank.push(...result.blank.map(id => ({ id, output })));
     }
     return { failed, blank, mismatches };
+}
+
+/** Requests 24 icons from a cold pack and, while the first ones load, a tooltip with a higher priority. */
+export async function hover(fontLoaded: boolean) {
+    const images = new ImageRenderer(getRenderer("ImageRenderer"));
+    try {
+        AssetLoader.addSource(packKey, await packSource([...icons, ...await listedItems()]));
+        Caching.clear();
+        await clearStoredAssets();
+        if (fontLoaded) await images.render(await tooltipLayers(0), { scale: 4 });
+        let finished = 0;
+        const start = performance.now();
+        const grid = Promise.all(icons.map(id => images.render(iconLayers(id), iconOptions).then(() => { finished++; })));
+        await new Promise(resolve => setTimeout(resolve, 40));
+        const hovered = performance.now();
+        await images.render(await tooltipLayers(1), { scale: 4, priority: 10 });
+        const tooltipMs = performance.now() - hovered, iconsFinished = finished;
+        await grid;
+        return { tooltipMs, iconsFinished, totalMs: performance.now() - start };
+    } finally {
+        images.dispose();
+        clearAssets();
+    }
 }
 
 export async function examples(): Promise<Preview[]> {

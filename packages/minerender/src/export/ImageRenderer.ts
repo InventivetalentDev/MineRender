@@ -33,7 +33,10 @@ export interface ImageOptions {
     frame?: readonly [x: number, y: number, width: number, height: number];
     /** Direction towards the camera. Defaults to [0, 0, 1] for GUI layers, GUI definitions and items, or [1, 0.75, 1] otherwise. */
     direction?: TripleArray;
-    /** Higher priorities load first. Equal priorities load in request order. Defaults to 0. */
+    /**
+     * Higher priorities load, draw and encode first, without waiting for lower ones that are already loading.
+     * Equal priorities load in request order. Defaults to 0.
+     */
     priority?: number;
     /** Cancels this call. Other calls sharing the image continue. */
     signal?: AbortSignal;
@@ -42,6 +45,8 @@ export interface ImageOptions {
 export interface RenderedImage { readonly blob: Blob; readonly width: number; readonly height: number; }
 
 const LOAD_LIMIT = 8;
+/** The limit for an image that has a higher priority than one that is loading. */
+const OVERTAKING_LOAD_LIMIT = 16;
 const CACHE_LIMIT = 500;
 
 interface Job {
@@ -49,7 +54,6 @@ interface Job {
     content: ImageContent;
     options: Omit<ImageOptions, "priority" | "signal"> & { direction: TripleArray };
     priority: number;
-    started: boolean;
     callers: number;
     result: Promise<RenderedImage>;
     resolve: (image: RenderedImage) => void;
@@ -62,6 +66,22 @@ function copyContent<T>(value: T): T {
     if (typeof value !== "object" || value === null) return value;
     const entries = Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([name, entry]) => [name, copyContent(entry)]);
     return Object.setPrototypeOf(Object.fromEntries(entries), Object.getPrototypeOf(value));
+}
+
+/** Returns the earliest job with the highest priority. */
+function nextJob(jobs: Iterable<Job>, skipped?: ReadonlySet<Job>): Job | undefined {
+    let next: Job | undefined;
+    for (const job of jobs) {
+        if (!skipped?.has(job) && (!next || job.priority > next.priority)) next = job;
+    }
+    return next;
+}
+
+function hasLowerPriority(jobs: Iterable<Job>, priority: number): boolean {
+    for (const job of jobs) {
+        if (job.priority < priority) return true;
+    }
+    return false;
 }
 
 function isLayers(content: ImageContent): content is readonly GuiLayer[] {
@@ -83,8 +103,11 @@ export class ImageRenderer implements Disposable {
     private readonly ownsRenderer: boolean;
     private readonly entries = new Map<string, Job | { image: RenderedImage; generation: number }>();
     private readonly jobs = new Set<Job>();
-    private running = 0;
-    private drawTurn = Promise.resolve();
+    /** Jobs that take a load slot, until their image is encoded. */
+    private readonly running = new Set<Job>();
+    /** Loaded jobs that wait for their turn to draw. */
+    private readonly loaded = new Map<Job, () => void>();
+    private drawTurns = Promise.resolve();
     private disposed = false;
     private readonly programs = new WeakSet<object>();
     /** One material per shader program, with whether its disposal was requested. */
@@ -141,7 +164,7 @@ export class ImageRenderer implements Disposable {
         } else {
             let resolve!: Job["resolve"], reject!: Job["reject"];
             const result = new Promise<RenderedImage>((yes, no) => { resolve = yes; reject = no; });
-            job = { key, content, options: { size, scale, frame, direction }, priority, started: false, callers: 0, result, resolve, reject };
+            job = { key, content, options: { size, scale, frame, direction }, priority, callers: 0, result, resolve, reject };
             this.jobs.add(job);
             if (key !== undefined) this.entries.set(key, job);
         }
@@ -152,7 +175,7 @@ export class ImageRenderer implements Disposable {
         signal?.addEventListener("abort", onAbort, { once: true });
         const image = abortable(job.result, signal);
         try {
-            this.startJobs();
+            if (this.hasSlot(job)) this.startJobs();
             return await image;
         } finally {
             signal?.removeEventListener("abort", onAbort);
@@ -184,16 +207,28 @@ export class ImageRenderer implements Disposable {
     }
 
     private startJobs(): void {
-        while (this.running < LOAD_LIMIT) {
-            let next: Job | undefined;
-            for (const job of this.jobs) {
-                if (!job.started && (!next || job.priority > next.priority)) next = job;
-            }
-            if (!next) return;
-            next.started = true;
-            this.running++;
+        while (true) {
+            const next = nextJob(this.jobs, this.running);
+            if (!next || !this.hasSlot(next)) return;
+            this.running.add(next);
             void this.run(next);
         }
+    }
+
+    private hasSlot({ priority }: Job): boolean {
+        return this.running.size < (hasLowerPriority(this.running, priority) ? OVERTAKING_LOAD_LIMIT : LOAD_LIMIT);
+    }
+
+    /** Gives each draw its own task, in order of priority. */
+    private waitToDraw(job: Job): Promise<void> {
+        return new Promise(resolve => {
+            this.loaded.set(job, resolve);
+            this.drawTurns = this.drawTurns.then(yieldToEventLoop).then(() => {
+                const next = nextJob(this.loaded.keys())!;
+                this.loaded.get(next)!();
+                this.loaded.delete(next);
+            });
+        });
     }
 
     private async run(job: Job): Promise<void> {
@@ -211,10 +246,10 @@ export class ImageRenderer implements Disposable {
                             loaded = await SceneDocumentLoader.loadObject(scene, { ...job.content, id: "image" });
                         }
                         if (!this.jobs.has(job)) return;
-                        await (this.drawTurn = this.drawTurn.then(yieldToEventLoop));
+                        await this.waitToDraw(job);
                         if (!this.jobs.has(job)) return;
                         if (generation !== Caching.generation) continue;
-                        capture = this.capture(scene, job.options);
+                        capture = this.capture(scene, job);
                     } finally {
                         this.clean(scene, loaded);
                     }
@@ -232,7 +267,7 @@ export class ImageRenderer implements Disposable {
         } catch (error) {
             if (this.removeJob(job)) job.reject(error);
         } finally {
-            this.running--;
+            this.running.delete(job);
             // A callback that throws synchronously must not recurse into queue dispatch.
             queueMicrotask(() => this.startJobs());
         }
@@ -264,7 +299,7 @@ export class ImageRenderer implements Disposable {
         }
     }
 
-    private capture(scene: MineRenderScene, options: Job["options"]): { blob: Promise<Blob>; width: number; height: number } {
+    private capture(scene: MineRenderScene, { options, priority }: Job): { blob: Promise<Blob>; width: number; height: number } {
         const { renderer } = this.renderer;
         const checkContext = () => {
             if (renderer.getContext().isContextLost()) throw new Error("WebGL context lost during image capture");
@@ -274,7 +309,8 @@ export class ImageRenderer implements Disposable {
         let blob: Promise<Blob>;
         try {
             this.renderer.scene.add(scene);
-            blob = this.renderer.toBlob();
+            // Lower priorities keep the page busy, and the encoder would wait until it is idle.
+            blob = this.renderer.toBlob(false, "image/png", undefined, hasLowerPriority(this.jobs, priority));
             void blob.catch(() => {}); // The encoder may finish after a lost context or a cleanup failure.
             checkContext();
         } finally {
