@@ -675,8 +675,7 @@ test.serial("invalid pattern components and missing textures fail before creatin
 
 test.serial("special shulker boxes use vanilla lid poses without changing cached entity data", async t => {
     const { create, requests, textures, models } = fixture(t);
-    // The lid overlaps the base in the same planes, so it is 0.002 units larger on each side than in vanilla.
-    for (const [openness, height] of [[undefined, 7.998], [0.5, 11.996], [1, 15.994], [2, 23.99]] as const) {
+    for (const [openness, height] of [[undefined, 7.996], [0.5, 11.994], [1, 15.992], [2, 23.988]] as const) {
         const object = await create({ type: "minecraft:shulker_box", texture: "pack:shulker_red", openness });
         t.false(object.isInstanced);
         const lid = object.getGroupByName("lid")!;
@@ -684,8 +683,9 @@ test.serial("special shulker boxes use vanilla lid poses without changing cached
         t.is(lid.rotation.y, (openness ?? 0) * Math.PI * 1.5);
         const bounds = new Box3().setFromObject(object);
         t.is(coordinates(bounds.min)[1], -7.996);
-        t.true(Math.abs(bounds.max.y - height) < 1e-5);
-        if (openness === undefined) t.true(bounds.min.x < -7.99 && bounds.min.x > -8 && bounds.max.x > 7.99 && bounds.max.x < 8);
+        t.is(coordinates(bounds.max)[1], height);
+        // The lid's sides lie in the same planes as the base's, so they are 0.002 units farther out than in vanilla.
+        if (openness === undefined) t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-7.997999, -7.996, -7.997999], [7.997999, 7.996, 7.997999]]);
     }
     t.true(requests.every(request => request.key.path === "shulker_box" && (request.key as AssetKey).root === "https://example.test/pack"));
     t.true(textures.every(key => key.toNamespacedString() === "pack:entity/shulker/shulker_red" && key.root === "https://example.test/pack"));
@@ -727,7 +727,7 @@ test.serial("composite shulker items retain independent display poses, lighting,
     const [first, second] = composite.children as ModelObject[];
     t.deepEqual([first.getGroupByName("lid")!.position.y, second.getGroupByName("lid")!.position.y], [24, 16]);
     const bounds = new Box3().setFromObject(first);
-    t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-1.998999, -0.998, 0.001001], [5.998999, 6.998999, 7.998999]]);
+    t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-1.998999, -0.998, 0.001001], [5.998999, 6.998, 7.998999]]);
     const firstMaterial = first.getMeshByName("base")!.material as MeshBasicMaterial;
     const secondMaterial = second.getMeshByName("base")!.material as MeshBasicMaterial;
     t.not(firstMaterial.customProgramCacheKey(), "special-item-side:bound-uvs");

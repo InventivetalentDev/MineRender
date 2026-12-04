@@ -306,13 +306,13 @@ test.serial("worn armor pieces on overlapping parts get different sizes", async 
     f.file.layers.boots.root.children.left_leg.cubes[0].size = f.file.layers.boots.root.children.right_leg.cubes[0].size = [4, 4, 4];
     await skin.init();
     await skin.setArmor({ feet: "iron" });
-    const width = (group: string, part: string) => {
+    const depth = (group: string, part: string) => {
         const object = skin.getGroupByName(group)!.children.find(child => child instanceof EntityObject) as EntityObject;
         const geometry = object.getMeshByName(part)!.geometry;
         geometry.computeBoundingBox();
-        return geometry.boundingBox!.getSize(new Vector3()).x;
+        return geometry.boundingBox!.getSize(new Vector3()).z;
     };
-    const [left, right] = [width("leftLeg", "left_leg"), width("rightLeg", "right_leg")];
+    const [left, right] = [depth("leftLeg", "left_leg"), depth("rightLeg", "right_leg")];
     t.true(Math.abs(Math.abs(left - right) - 0.004) < 1e-5, `${left} ${right}`);
 });
 

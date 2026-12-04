@@ -349,62 +349,103 @@ test.serial("entity layers keep independent textures, UVs and poses under one sh
     t.is(requested.at(-1), "entity/boat/oak");
 });
 
-/** How much each named cube grew, in steps per axis. */
-function steps(object: EntityObject, name: string, size: number[], layer = "main"): number[] {
-    const geometry = object.getMeshByName(name, layer)!.geometry;
+/** How far the sides of a named cube moved outward, in steps: [-x, -y, -z, +x, +y, +z]. */
+function steps(object: EntityObject, name: string, origin: number[], size: number[], layer = "main"): number[] {
+    const { geometry } = object.getMeshByName(name, layer)!;
     geometry.computeBoundingBox();
-    return geometry.boundingBox!.getSize(new Vector3()).toArray().map((value, axis) => Math.round((value - size[axis]) / COPLANAR_STEP / 2 * 100) / 100);
+    const { min, max } = geometry.boundingBox!;
+    return [...min.toArray().map((value, axis) => origin[axis] - value), ...max.toArray().map((value, axis) => value - origin[axis] - size[axis])]
+        .map(value => Math.round(value / COPLANAR_STEP * 100) / 100 + 0);
 }
 
-test.serial("cubes that overlap in a plane are separated in draw order without changing the model", t => {
+const box = (origin: [number, number, number], size: [number, number, number], pose: Partial<EntityModelPart["pose"]> = {}): EntityModelPart =>
+    part({ pose: { offset: [0, 0, 0], rotation: [0, 0, 0], ...pose }, cubes: [{ origin, size, uv: [0, 0] }] });
+
+test.serial("faces that overlap in a plane are separated in draw order without changing the model", t => {
     const create = fixture(t);
-    const leg = (x: number): EntityModelPart => part({ pose: { offset: [x, 12, 0], rotation: [0, 0, 0] }, cubes: [{ origin: [-2, 0, -2], size: [4, 12, 4], uv: [0, 0] }] });
-    const root = part({ children: {
-        right_leg: leg(-1.9), left_leg: leg(1.9),
-        // Shares the legs' front plane, but only touches their top edge.
-        body: part({ cubes: [{ origin: [-4, 0, -2], size: [8, 12, 4], uv: [0, 0] }] }),
-        away: leg(10)
-    } });
+    const leg = (x: number) => box([-2, 0, -2], [4, 12, 4], { offset: [x, 12, 0] });
+    const root = part({ children: { right_leg: leg(-1.9), left_leg: leg(1.9), away: leg(10) } });
     const snapshot = JSON.stringify(root);
     const object = create(root);
-    t.deepEqual(steps(object, "right_leg", [4, 12, 4]), [0, 0, 0]);
-    t.deepEqual(steps(object, "left_leg", [4, 12, 4]), [1, 1, 1]);
-    // The body's underside lies in the plane of both leg tops.
-    t.deepEqual(steps(object, "body", [8, 12, 4]), [2, 2, 2]);
-    t.deepEqual(steps(object, "away", [4, 12, 4]), [0, 0, 0]);
+    t.deepEqual(steps(object, "right_leg", [-2, 0, -2], [4, 12, 4]), [0, 0, 0, 0, 0, 0]);
+    // Its sides are in no plane of the other leg.
+    t.deepEqual(steps(object, "left_leg", [-2, 0, -2], [4, 12, 4]), [0, 1, 1, 0, 1, 1]);
+    t.deepEqual(steps(object, "away", [-2, 0, -2], [4, 12, 4]), [0, 0, 0, 0, 0, 0]);
     t.is(JSON.stringify(root), snapshot);
 });
 
-test.serial("coplanar cubes are found through rotated and scaled parts, and flat cubes stay flat", t => {
+test.serial("stacked cubes are separated where they meet and where their sides are flush", t => {
     const create = fixture(t);
-    const box = (pose: Partial<EntityModelPart["pose"]>, origin: [number, number, number], size: [number, number, number]) =>
-        part({ pose: { offset: [0, 0, 0], rotation: [0, 0, 0], ...pose }, cubes: [{ origin, size, uv: [0, 0] }] });
-    const object = create(part({ children: {
-        base: box({}, [-4, -4, -4], [8, 8, 8]),
-        turned: box({ rotation: [0, Math.PI / 2, 0] }, [-4, -2, -2], [10, 4, 4]),
-        scaled: box({ scale: [2, 2, 2] }, [-1, 0, 1], [2, 2, 1]),
-        tilted: box({ rotation: [0.3, 0, 0] }, [-3, -3, -3], [6, 6, 6]),
-        flat: box({}, [-2, -2, 4], [4, 4, 0])
-    } }));
-    t.deepEqual(steps(object, "turned", [10, 4, 4]), [1, 1, 1]);
-    // Its front lies in the same plane as both the base and the turned box.
-    t.deepEqual(steps(object, "scaled", [2, 2, 1]), [2, 2, 2]);
-    t.deepEqual(steps(object, "tilted", [6, 6, 6]), [0, 0, 0]);
-    const flat = steps(object, "flat", [4, 4, 0]);
-    t.true(flat[0] > 0 && flat[1] > 0);
-    t.is(flat[2], 0);
+    const object = create(part({ children: { lower: box([0, 0, 0], [4, 4, 4]), upper: box([0, 4, 0], [4, 4, 4]) } }));
+    t.deepEqual(steps(object, "lower", [0, 0, 0], [4, 4, 4]), [0, 0, 0, 0, 0, 0]);
+    t.deepEqual(steps(object, "upper", [0, 4, 0], [4, 4, 4]), [1, 1, 1, 1, 0, 1]);
 });
 
-test.serial("layers that draw the same cube keep it the same size", t => {
+test.serial("coplanar faces are found through rotated, scaled and mirrored parts", t => {
     const create = fixture(t);
-    const root = () => part({ children: {
-        a: part({ cubes: [{ origin: [0, 0, 0], size: [4, 4, 4], uv: [0, 0] }] }),
-        b: part({ cubes: [{ origin: [2, 0, 0], size: [4, 4, 4], uv: [0, 0] }] })
+    const object = create(part({ children: {
+        base: box([-4, -4, -4], [8, 8, 8]),
+        turned: box([-10, -2, -2], [14, 4, 4], { rotation: [0, Math.PI / 2, 0] }),
+        scaled: box([-0.75, 0, 1], [1.5, 0.5, 1], { scale: [2, 2, 2] }),
+        mirrored: box([0, -3.5, 1], [1, 1, 3], { scale: [-1, 1, 1] }),
+        tilted: box([-3, -3, -3], [6, 6, 6], { rotation: [0.3, 0, 0] })
+    } }));
+    // Its +x side faces the base's back.
+    t.deepEqual(steps(object, "turned", [-10, -2, -2], [14, 4, 4]), [0, 0, 0, 1, 0, 0]);
+    // Half a step of growth is one step after the part's scale.
+    t.deepEqual(steps(object, "scaled", [-0.75, 0, 1], [1.5, 0.5, 1]), [0, 0, 0, 0, 0, 0.5]);
+    t.deepEqual(steps(object, "mirrored", [0, -3.5, 1], [1, 1, 3]), [0, 0, 0, 0, 0, 1]);
+    t.deepEqual(steps(object, "tilted", [-3, -3, -3], [6, 6, 6]), [0, 0, 0, 0, 0, 0]);
+});
+
+test.serial("faces in front of others stay in front, whichever is drawn first", t => {
+    const create = fixture(t);
+    // The backing moves forward because it shares the neighbor's plane.
+    const neighbor = box([-2, 0, 0], [2.25, 4, 4]), backing = box([0, 0, 0], [4, 4, 4]);
+    for (const rotation of [[0, 0, 0], [0.4, 0.7, -0.2]] as [number, number, number][]) {
+        const fronts = (children: Record<string, EntityModelPart>) => {
+            const object = create(part({ children: { turned: part({ pose: { offset: [1, 2, 3], rotation }, children }) } }));
+            return Object.fromEntries(Object.keys(children).map(name => {
+                const mesh = object.getMeshByName(name)!, scale = mesh.parent!.scale.z;
+                mesh.geometry.computeBoundingBox();
+                return [name, mesh.geometry.boundingBox!.max.z * scale];
+            }));
+        };
+        const inFront = (children: Record<string, EntityModelPart>, gap: number, ...order: string[]) => {
+            const z = fronts(children);
+            order.slice(1).forEach((name, index) => t.true(z[name] - z[order[index]] > gap - 1e-5, `${order[index]} ${z[order[index]]}, ${name} ${z[name]}`));
+        };
+        inFront({ neighbor, backing, detail: box([1, 1, 3.0015], [2, 2, 1]) }, COPLANAR_STEP, "neighbor", "backing", "detail");
+        inFront({ detail: box([1, 1, 3.0015], [2, 2, 1]), neighbor, backing }, COPLANAR_STEP, "neighbor", "backing", "detail");
+        inFront({ neighbor, backing, flat: box([1, 1, 4], [2, 2, 0]) }, COPLANAR_STEP, "neighbor", "backing", "flat");
+        inFront({ neighbor, backing, flat: box([1, 1, 4.0015], [2, 2, 0]), cover: box([1, 1, 3.003], [2, 2, 1]) }, COPLANAR_STEP, "backing", "flat", "cover");
+        // Vanilla sets some later cubes back by 0.001, such as the wolf's muzzle.
+        inFront({ backing, recessed: box([1, 1, 0], [2, 2, 3.999]) }, COPLANAR_STEP, "recessed", "backing");
+        inFront({ backing, recessed: box([1, 1, 0], [2, 2, 3.999]), third: box([1, 1, 0], [1, 1, 3.999]) }, COPLANAR_STEP, "recessed", "third", "backing");
+        inFront({ neighbor, backing, third: box([2, 1, 0], [1, 1, 4], { scale: [1, 1, 1.0005] }) }, COPLANAR_STEP, "neighbor", "backing", "third");
+    }
+});
+
+test.serial("flat cubes move away from the cube behind them and stay flat", t => {
+    const create = fixture(t);
+    const object = create(part({ children: {
+        base: box([0, 0, 0], [4, 4, 4]), front: box([1, 1, 4], [2, 2, 0]), back: box([1, 1, 0], [2, 2, 0])
+    } }));
+    t.deepEqual(steps(object, "front", [1, 1, 4], [2, 2, 0]), [0, 0, -1, 0, 0, 1]);
+    t.deepEqual(steps(object, "back", [1, 1, 0], [2, 2, 0]), [0, 0, 1, 0, 0, -1]);
+});
+
+test.serial("layers that draw the same cube keep it the same size, also at another scale", t => {
+    const create = fixture(t);
+    const root = (size: number, scale: [number, number, number]) => part({ children: {
+        a: box([0, 0, 0], [size, size, size], { scale }),
+        b: box([size / 2, 0, 0], [size, size, size], { scale })
     } });
-    const layer = (): EntityLayer => ({ key: new BasicAssetKey("minecraft", "fixture"), layer: { texture: [64, 32], root: root() } });
-    const object = create(root(), [64, 32], undefined, { main: layer(), eyes: layer() });
-    for (const name of ["main", "eyes"]) {
-        t.deepEqual(steps(object, "a", [4, 4, 4], name), [0, 0, 0]);
-        t.deepEqual(steps(object, "b", [4, 4, 4], name), [1, 1, 1]);
+    const layer = (root: EntityModelPart): EntityLayer => ({ key: new BasicAssetKey("minecraft", "fixture"), layer: { texture: [64, 32], root } });
+    const main = root(4, [1, 1, 1]);
+    const object = create(main, [64, 32], undefined, { main: layer(main), eyes: layer(root(4, [1, 1, 1])), scaled: layer(root(8, [0.5, 0.5, 0.5])) });
+    for (const [name, size, factor] of [["main", 4, 1], ["eyes", 4, 1], ["scaled", 8, 2]] as const) {
+        t.deepEqual(steps(object, "a", [0, 0, 0], [size, size, size], name), [0, 0, 0, 0, 0, 0]);
+        t.deepEqual(steps(object, "b", [size / 2, 0, 0], [size, size, size], name), [0, 1, 1, 0, 1, 1].map(step => step * factor));
     }
 });
