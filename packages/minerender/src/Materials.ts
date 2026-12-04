@@ -79,6 +79,10 @@ export class Materials {
                 material.polygonOffset = true;
                 material.polygonOffsetFactor = -1;
                 material.polygonOffsetUnits = -10;
+                // With reversed depth, three negates only the factor. test/ReversedDepth.test.ts checks that it still does.
+                material.onBeforeRender = renderer => {
+                    material.polygonOffsetUnits = renderer.state.buffers.depth.getReversed() ? 10 : -10;
+                };
                 break;
             case "solid":
                 material.alphaTest = 0;

@@ -19,7 +19,7 @@ const viewport = element("viewport");
 const renderer = new Renderer({
     camera: { near: 1, far: 32000, position: [740, 760, 740], lookingAt: [128, 80, 128] },
     controls: { enabled: true }, composer: { enabled: false },
-    render: { autoResize: false, fpsLimit: 30 }
+    render: { autoResize: false, fpsLimit: 30, reversedDepth: true }
 });
 renderer.scene.background = new Color("#8ebbe0");
 renderer.appendTo(viewport);

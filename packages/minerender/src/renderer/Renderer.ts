@@ -50,7 +50,8 @@ export class Renderer implements Disposable {
             antialias: true,
             shade: true,
             autoResize: true,
-            renderAlways: false
+            renderAlways: false,
+            reversedDepth: false
         },
         composer: {
             enabled: true
@@ -193,7 +194,8 @@ export class Renderer implements Disposable {
             antialias: this.options.render.antialias,
             alpha: true,
             powerPreference: "high-performance",
-            depth: true
+            depth: true,
+            reversedDepthBuffer: this.options.render.reversedDepth
         });
 
         renderer.setClearColor(0x000000, 0);
@@ -832,6 +834,14 @@ export interface RenderOptions {
     autoResize: boolean;
     /** Draws even when the scene is unchanged, while still respecting `fpsLimit`. */
     renderAlways: boolean;
+    /**
+     * Stores depth with the far plane at 0 (default false), so thin layers such as rails and carpets stop flickering
+     * against the block below in distant views. Needs the `EXT_clip_control` extension and a floating-point depth buffer:
+     * without the extension, three.js logs a warning and uses standard depth; a 24-bit integer buffer gains little.
+     * `renderer.renderer.capabilities.reversedDepthBuffer` reports whether it is active. Do not use the camera with
+     * another renderer that has standard depth.
+     */
+    reversedDepth?: boolean;
 }
 
 /** Effects settings passed as `composer` in the Renderer constructor options. */
