@@ -1,7 +1,9 @@
+@import "../fonts.css";
+
 /* Video stage. No CSS transitions or animations anywhere: every visual change is driven per frame
    from the shot's update() so the virtual clock controls it. */
 :root {
-    --font-display: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+    --font-display: "Bricolage Grotesque Variable", "IBM Plex Sans", system-ui, sans-serif;
     --font-body: "IBM Plex Sans", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
     --ink: #e8ebe6;

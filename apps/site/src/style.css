@@ -1,8 +1,10 @@
+@import "./fonts.css";
+
 /* ---------- Tokens ----------
    Palette from the subject: stone (page), paper (surfaces), ink (text), moss and sprout
    (grass accent), loam (dirt, secondary). Light is the default; deepslate for dark. */
 :root {
-    --font-display: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+    --font-display: "Bricolage Grotesque Variable", "IBM Plex Sans", system-ui, sans-serif;
     --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
