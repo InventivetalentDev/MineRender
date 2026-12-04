@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, FrontSide, Mesh, ShaderMaterial } from "three";
+import { BufferAttribute, BufferGeometry, Color, Mesh, ShaderMaterial } from "three";
 import { AssetKey } from "../../assets/AssetKey";
 import { Materials } from "../../Materials";
 import { ModelObject, ModelObjectOptions } from "../scene/ModelObject";
@@ -77,8 +77,6 @@ export class FluidModelObject extends ModelObject {
         super.applyTextures();
         this.iterateAllMeshes(mesh => {
             const material = mesh.material as ShaderMaterial;
-            // The geometry holds one side of each face, as vanilla's fluid renderer emits them.
-            material.side = FrontSide;
             material.depthWrite = !material.transparent;
         });
     }

@@ -51,6 +51,24 @@ export class ModelTextures {
         })
     }
 
+    /**
+     * Returns the first key with a texture, trying every key in one asset source before the next source.
+     * Returns the first key when none has a texture.
+     * Minecraft 26.1 moved several entity textures, so one texture can have a different path in each version.
+     */
+    public static async findFirst(keys: readonly [AssetKey, ...AssetKey[]]): Promise<AssetKey> {
+        const selected = await Caching.entityTextureCache.get(keys.map(key => key.serialize()).join(" "), async () => {
+            const generation = Caching.generation;
+            const found = await AssetLoader.getFirst<TextureAsset>(keys, AssetParser.IMAGE);
+            if (!found) return undefined;
+            found.asset.key = found.key;
+            // A cache clear during the lookup must not restore an older source's texture.
+            if (generation === Caching.generation) Caching.textureAssetCache.put(found.key.serialize(), found.asset);
+            return found.key;
+        });
+        return selected || keys[0];
+    }
+
     /** Loads a texture's `.mcmeta` file, or returns `undefined` when no metadata file exists. */
     public static async getMeta(key: AssetKey): Promise<Maybe<MinecraftTextureMeta>> {
         if (!key.extension || !key.extension.endsWith(".mcmeta")) {

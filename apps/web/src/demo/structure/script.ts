@@ -1,3 +1,4 @@
+import "../../playground/sectionWorker";
 import {
     AnvilParser, AssetKey, AssetLoader, AssetParser, LitematicaParser, MineRenderWorld, NBTHelper, SchematicParser, SpongeSchematicParser, StructureParser,
     type ListAsset, type MultiBlockStructure, type NBTAsset

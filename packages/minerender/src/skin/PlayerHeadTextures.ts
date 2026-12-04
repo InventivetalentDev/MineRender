@@ -52,7 +52,8 @@ export class PlayerHeadTextures {
             }
         }
         const names = ["alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"];
-        const index = profile ? ((uuid.reduce((hash, word) => hash ^ word, 0) % 18) + 18) % 18 : 6;
+        const hash = uuid.reduce((hash, word) => hash ^ word, 0);
+        const index = profile ? ((hash % 18) + 18) % 18 : 6;
         const texture = new AssetKey("minecraft", `player/${index < 9 ? "slim" : "wide"}/${names[index % 9]}`,
             "textures", "entity", "assets", ".png", root);
         if (src) {
@@ -63,7 +64,8 @@ export class PlayerHeadTextures {
                 // A failed resolver or a missing or invalid downloaded skin uses the profile's default, without caching the failure.
             }
         }
-        return { texture: await this.resource(texture) };
+        const legacy = new AssetKey("minecraft", (hash & 1) === 1 ? "alex" : "steve", "textures", "entity", "assets", ".png", root);
+        return { texture: await this.resource(await ModelTextures.findFirst([texture, legacy])) };
     }
 
     private static async resource(texture: AssetKey): Promise<AssetKey> {
