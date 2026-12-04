@@ -4,6 +4,7 @@ import { merge } from "../util/_internal/merge";
 import { Assets } from "../assets/Assets";
 import { AssetKey } from "../assets/AssetKey";
 import { DisplayTransforms } from "./DisplayTransforms";
+import { getBuiltinItemRenderer } from "./BuiltinItems";
 
 /** Resolves Java model inheritance, with child elements and display poses overriding their parents. */
 export class ModelMerger {
@@ -26,6 +27,13 @@ export class ModelMerger {
         merged.hierarchy = models.map(m => m.parent).filter(p => `${p}`) as string[];
         merged.hierarchy.push(`${merged.parent}`);
         if ((model as ItemModel).components) (merged as ItemModel).components = (model as ItemModel).components;
+        const item = merged as ItemModel;
+        const { itemId } = model as ItemModel;
+        const builtin = (models[0] ?? model).parent;
+        if ((builtin === BUILTIN_ENTITY || builtin === `minecraft:${BUILTIN_ENTITY}`) && itemId && !item.special) {
+            const special = getBuiltinItemRenderer(itemId);
+            if (special) item.special = special;
+        }
         // delete merged.parent;
         return merged;
     }
