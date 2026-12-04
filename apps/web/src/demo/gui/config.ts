@@ -13,7 +13,7 @@ export type EditableLayer = {
 } & Omit<GuiTextOptions, "font">;
 
 export interface GuiState {
-    mode: "chest" | "shaped" | "shapeless" | "bossbar" | "book" | "custom";
+    mode: "chest" | "shaped" | "shapeless" | "bossbar" | "book" | "tooltip" | "custom";
     /** Item IDs by chest slot; empty strings are empty slots. */
     slots: string[];
     /** Explicit tint overrides by chest slot; items without an entry use their automatic tints. */
@@ -25,6 +25,8 @@ export interface GuiState {
     bookPrevious: GuiBookButtonState;
     bookNext: GuiBookButtonState;
     bookText: string;
+    /** Title first; each line is a string or styled runs. */
+    tooltip: GuiText[];
     layers: EditableLayer[];
     scale: "fit" | "1" | "2" | "4";
 }
@@ -40,6 +42,14 @@ export const defaults: GuiState = {
     bookPrevious: "hidden",
     bookNext: "normal",
     bookText: "Welcome to MineRender!\n\nBuild a scene, choose its assets, and share the result.",
+    tooltip: [
+        [{ text: "Diamond Pickaxe", color: 0x55ffff }],
+        [{ text: "Efficiency IV", color: 0xaaaaaa }],
+        [{ text: "Unbreaking III", color: 0xaaaaaa }],
+        "",
+        [{ text: "When in Main Hand:", color: 0xaaaaaa }],
+        [{ text: " 5 Attack Damage", color: 0x00aa00 }]
+    ],
     layers: [],
     scale: "fit"
 };
@@ -52,7 +62,7 @@ export function itemId(value: string): string {
 }
 
 export async function layersFor(state: GuiState): Promise<EditableLayer[]> {
-    if (!["chest", "shaped", "shapeless", "bossbar", "book", "custom"].includes(state.mode)) throw new Error("Choose a chest, recipe, boss bar, book, or custom GUI layout.");
+    if (!["chest", "shaped", "shapeless", "bossbar", "book", "tooltip", "custom"].includes(state.mode)) throw new Error("Choose a chest, recipe, boss bar, book, tooltip, or custom GUI layout.");
     if (!["fit", "1", "2", "4"].includes(state.scale)) throw new Error("Choose Fit, 1×, 2×, or 4× GUI scale.");
     if (state.mode === "custom") return validateLayers(state.layers);
     if (state.mode === "chest") {
@@ -63,7 +73,13 @@ export async function layersFor(state: GuiState): Promise<EditableLayer[]> {
         if (typeof state.bookText !== "string") throw new Error("Book text must be a string.");
         return editableLayers(await GuiHelper.book({ previous: state.bookPrevious, next: state.bookNext, text: state.bookText }));
     }
+    if (state.mode === "tooltip") return editableLayers(await GuiHelper.tooltip(tooltipLines(state)));
     return editableLayers(recipeLayers(state));
+}
+
+function tooltipLines(state: GuiState): GuiText[] {
+    if (!Array.isArray(state.tooltip) || !state.tooltip.length || state.tooltip.length > 64) throw new Error("A tooltip needs an array of 1–64 lines.");
+    return state.tooltip.map(validateText);
 }
 
 function chestItems(state: GuiState): EditableLayer[] {
@@ -103,6 +119,8 @@ export function codeFor(state: GuiState): string {
         code = `const layers = await MineRender.GuiHelper.bossBar(${JSON.stringify({ color: state.bossBarColor, progress: state.bossBarProgress }, null, 2)});`;
     } else if (state.mode === "book") {
         code = `const layers = await MineRender.GuiHelper.book(${JSON.stringify({ previous: state.bookPrevious, next: state.bookNext, text: state.bookText }, null, 2)});`;
+    } else if (state.mode === "tooltip") {
+        code = `const layers = await MineRender.GuiHelper.tooltip(${JSON.stringify(tooltipLines(state), null, 2)});`;
     } else {
         code = `const layers = ${JSON.stringify(state.mode === "custom" ? validateLayers(state.layers) : editableLayers(recipeLayers(state)), null, 2)};`;
     }

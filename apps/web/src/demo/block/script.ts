@@ -22,7 +22,10 @@ const app = new Playground<BlockSettings>({
         bed: { label: "Red bed (block entity)", state: { block: "minecraft:red_bed", properties: { part: "head", facing: "south", occupied: "false" } } },
         skull: { label: "Skeleton skull (block entity)", state: { block: "minecraft:skeleton_skull", properties: { rotation: "4" } } },
         sign: { label: "Oak sign (block entity)", state: { block: "minecraft:oak_sign", properties: { rotation: "8", waterlogged: "false" } } },
-        bell: { label: "Bell (block model + entity)", state: { block: "minecraft:bell", properties: { attachment: "ceiling", facing: "south", powered: "false" } } }
+        bell: { label: "Bell (block model + entity)", state: { block: "minecraft:bell", properties: { attachment: "ceiling", facing: "south", powered: "false" } } },
+        magma: { label: "Magma block (animated)", state: { block: "minecraft:magma_block" } },
+        sea_lantern: { label: "Sea lantern (animated)", state: { block: "minecraft:sea_lantern" } },
+        campfire: { label: "Campfire (animated)", state: { block: "minecraft:campfire", properties: { facing: "south", lit: "true", signal_fire: "false", waterlogged: "false" } } }
     },
     load,
     code(state) {

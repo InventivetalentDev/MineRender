@@ -16,7 +16,22 @@ const app = new Playground<GuiState>({
         shaped: { label: "Shaped recipe", state: { mode: "shaped" } },
         shapeless: { label: "Shapeless recipe", state: { mode: "shapeless", ingredients: ["blue_dye", "red_dye", "", "", "", "", "", "", ""], result: "purple_dye" } },
         bossbar: { label: "Boss bar", state: { mode: "bossbar" } },
-        book: { label: "Book", state: { mode: "book" } }
+        book: { label: "Book", state: { mode: "book" } },
+        tooltip: { label: "Tooltip", state: { mode: "tooltip" } },
+        text: {
+            label: "Styled and Unicode text",
+            state: {
+                mode: "custom",
+                layers: [
+                    { name: "styles", shadow: true, text: [
+                        { text: "Bold", color: 0xffaa00, bold: true }, { text: " Italic", color: 0x55ffff, italic: true }, { text: " Plain" }
+                    ] },
+                    { name: "unicode", shadow: true, position: [0, 14], text: "Ελληνικά 日本語 한국어 ☃" },
+                    { name: "enchanting", shadow: true, position: [0, 28], font: "minecraft:alt", color: 0xff55ff, text: "enchanting table" },
+                    { name: "wrapped", shadow: true, position: [0, 42], maxWidth: 120, color: 0xaaaaaa, text: "Long lines wrap at the width set for the layer." }
+                ]
+            }
+        }
     },
     code: codeFor,
     load: async (ctx, state) => {
@@ -56,7 +71,7 @@ const app = new Playground<GuiState>({
 });
 
 app.controls.innerHTML = `
-    <label>Layout<select id="gui-mode"><option value="chest">Chest</option><option value="shaped">Shaped recipe</option><option value="shapeless">Shapeless recipe</option><option value="bossbar">Boss bar</option><option value="book">Book</option><option value="custom">Custom layers</option></select></label>
+    <label>Layout<select id="gui-mode"><option value="chest">Chest</option><option value="shaped">Shaped recipe</option><option value="shapeless">Shapeless recipe</option><option value="bossbar">Boss bar</option><option value="book">Book</option><option value="tooltip">Tooltip</option><option value="custom">Custom layers</option></select></label>
     <label>Scale<select id="gui-scale"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
     <fieldset id="chest-editor"><legend>Chest slot</legend>
         <label>Slot (0–53)<input id="slot-index" type="number" min="0" max="53" value="0"></label>
@@ -79,6 +94,11 @@ app.controls.innerHTML = `
         <label>Next button<select id="book-next"><option value="hidden">Hidden</option><option value="normal">Normal</option><option value="hover">Hover</option></select></label>
         <label>Page text<textarea id="book-text" rows="5"></textarea></label>
         <button id="book-apply" type="button">Apply</button>
+    </fieldset>
+    <fieldset id="tooltip-editor"><legend>Tooltip</legend>
+        <label>Lines (JSON)<textarea id="tooltip-lines" rows="12" spellcheck="false"></textarea></label>
+        <p class="control-note">The first line is the title. Each line is a string or an array of styled text runs.</p>
+        <button id="tooltip-apply" type="button">Apply</button>
     </fieldset>
     <details open><summary>Layers</summary>
         <p class="control-note">Later layers draw on top. Editing a layer switches the layout to Custom layers.</p>
@@ -134,6 +154,7 @@ function syncControls(layers: EditableLayer[]) {
     document.getElementById("recipe-editor")!.hidden = !["shaped", "shapeless"].includes(app.state.mode);
     document.getElementById("bossbar-editor")!.hidden = app.state.mode !== "bossbar";
     document.getElementById("book-editor")!.hidden = app.state.mode !== "book";
+    document.getElementById("tooltip-editor")!.hidden = app.state.mode !== "tooltip";
     syncSlot();
     recipeInputs.forEach((field, index) => field.value = app.state.ingredients[index] ?? "");
     input("recipe-result").value = app.state.result;
@@ -142,6 +163,7 @@ function syncControls(layers: EditableLayer[]) {
     select("book-previous").value = app.state.bookPrevious;
     select("book-next").value = app.state.bookNext;
     textarea("book-text").value = app.state.bookText;
+    textarea("tooltip-lines").value = JSON.stringify(app.state.tooltip, null, 2);
     select("layer-list").replaceChildren(...layers.map((layer, index) => new Option(`${index + 1}. ${layer.name || layer.item || layer.texture || "Text"}`, String(index))));
     selectedLayer = Math.max(0, Math.min(selectedLayer, layers.length - 1));
     select("layer-list").value = String(selectedLayer);
@@ -228,6 +250,7 @@ document.getElementById("bossbar-apply")!.addEventListener("click", () => guard(
 document.getElementById("book-apply")!.addEventListener("click", () => guard(() => app.update({
     bookPrevious: select("book-previous").value as GuiState["bookPrevious"], bookNext: select("book-next").value as GuiState["bookNext"], bookText: textarea("book-text").value
 })));
+document.getElementById("tooltip-apply")!.addEventListener("click", () => guard(() => updateAndFit({ tooltip: JSON.parse(textarea("tooltip-lines").value) })));
 select("layer-list").addEventListener("change", () => { selectedLayer = Number(select("layer-list").value); syncLayer(); });
 select("layer-kind").addEventListener("change", syncKind);
 document.getElementById("layer-apply")!.addEventListener("click", () => guard(() => {
