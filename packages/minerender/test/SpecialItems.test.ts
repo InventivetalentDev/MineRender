@@ -3,6 +3,7 @@ import test, { ExecutionContext } from "ava";
 import { Box3, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Texture, Vector3 } from "three";
 import { AssetKey, BasicAssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
+import { AssetParser } from "../src/assets/source/parser/AssetParsers";
 import { BannerPatterns, DYE_COLORS } from "../src/assets/BannerPatterns";
 import { DecoratedPots } from "../src/assets/DecoratedPots";
 import { Entities, EntityModelOptions } from "../src/assets/Entities";
@@ -54,7 +55,7 @@ function patterns(t: ExecutionContext, assets: Record<string, unknown>) {
 
 function fixture(t: ExecutionContext) {
     const originals = { entity: Entities.getEntity, texture: ModelTextures.get, preload: ModelTextures.preload,
-        meta: ModelTextures.getMeta, image: Materials.getImage, atlas: UVMapper.getAtlas };
+        meta: ModelTextures.getMeta, image: Materials.getImage, atlas: UVMapper.getAtlas, first: AssetLoader.getFirst };
     const material = new MeshBasicMaterial();
     const requests: { key: BasicAssetKey, texture?: BasicAssetKey, options?: EntityModelOptions }[] = [];
     const textures: AssetKey[] = [];
@@ -70,6 +71,14 @@ function fixture(t: ExecutionContext) {
     };
     ModelTextures.getMeta = async () => undefined;
     ModelTextures.preload = async key => Caching.textureAssetCache.get(key.serialize(), async () => ({ key } as TextureAsset));
+    AssetLoader.getFirst = (async (keys, parser) => {
+        if (parser !== AssetParser.IMAGE) return originals.first.call(AssetLoader, keys, parser);
+        for (const key of keys) {
+            const asset = await ModelTextures.preload(key);
+            if (asset) return { key, asset };
+        }
+        return undefined;
+    }) as typeof AssetLoader.getFirst;
     Entities.getEntity = async (key, texture, options) => {
         requests.push({ key, texture, options });
         const id = key.path;
@@ -129,6 +138,7 @@ function fixture(t: ExecutionContext) {
         Entities.getEntity = originals.entity;
         ModelTextures.get = originals.texture;
         ModelTextures.preload = originals.preload;
+        AssetLoader.getFirst = originals.first;
         ModelTextures.getMeta = originals.meta;
         Materials.getImage = originals.image;
         UVMapper.getAtlas = originals.atlas;
@@ -642,6 +652,15 @@ test.serial("composite shield components keep independent colors and dispose own
     object.dispose(); object.dispose();
     t.deepEqual([geometryDisposals, materialDisposals, textureDisposals], [6, 4, 0]);
     t.is(JSON.stringify(model), before);
+});
+
+test.serial("banner, shield and trident items use the texture paths of Minecraft 26.1 when the older ones are missing", async t => {
+    const { create, textures } = fixture(t);
+    const preload = ModelTextures.preload;
+    ModelTextures.preload = async key => /^entity\/(?:banner_base|shield_base|shield_base_nopattern|trident)$/.test(key.getFullPath()) ? undefined : preload(key);
+    for (const special of [{ type: "banner", color: "red" }, { type: "shield" }, { type: "trident" }] as const) await create(special);
+    const loaded = textures.map(key => key.getFullPath());
+    for (const path of ["banner/banner_base", "shield/shield_base_nopattern", "trident/trident"]) t.true(loaded.includes(`entity/${path}`), path);
 });
 
 test.serial("invalid pattern components and missing textures fail before creating special-item meshes", async t => {
