@@ -1,5 +1,5 @@
 import test from "ava";
-import { DoubleSide, FrontSide, InstancedMesh, Material, Mesh, MeshBasicMaterial, ShaderMaterial } from "three";
+import { FrontSide, InstancedMesh, Material, Mesh, MeshBasicMaterial, ShaderMaterial } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { Caching } from "../src/cache/Caching";
 import { CUBE_FACES } from "../src/CubeFace";
@@ -11,7 +11,7 @@ import { UVMapper } from "../src/UVMapper";
 import type { CanvasImage } from "../src/canvas/CanvasImage";
 import type { ItemModel, Model } from "../src/model/Model";
 
-test.serial("model materials blend only partial alpha and keep transparent atlases double-sided", async t => {
+test.serial("model materials blend only partial alpha and cull back faces", async t => {
     const originals = { atlas: UVMapper.getAtlas, material: Materials.getImage };
     const placeholder = new MeshBasicMaterial();
     const objects: ModelObject[] = [];
@@ -43,7 +43,7 @@ test.serial("model materials blend only partial alpha and keep transparent atlas
 
         const material = (object.children[0] as Mesh).material as Material;
         t.is(material.transparent, hasTranslucency);
-        t.is(material.side, hasTransparency ? DoubleSide : FrontSide);
+        t.is(material.side, FrontSide);
     }
 });
 

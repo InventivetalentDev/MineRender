@@ -1,4 +1,5 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
@@ -396,6 +397,7 @@ test.serial("placed player heads pass the default slim Steve texture to the enti
     const preload = ModelTextures.preload;
     t.teardown(() => { ModelTextures.preload = preload; });
     ModelTextures.preload = async key => ({ key, width: 64, height: 64, type: "png", data: Buffer.from([1]) });
+    installPreloadedTextureSource(t);
     BlockEntities.getIndex = async () => ({ "minecraft:player_head": { parts: [{ model: "minecraft:player_head" }] } });
     const key = AssetKey.parse("blockstates", "minecraft:player_head");
     key.root = "https://example.test/1.21.11";

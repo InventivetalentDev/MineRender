@@ -1,3 +1,4 @@
+import "../../playground/sectionWorker";
 import { AssetLoader, Caching, shutdown } from "minerender";
 import * as THREE from "three";
 import { createFixture, installFixtureAssets } from "./fixture";

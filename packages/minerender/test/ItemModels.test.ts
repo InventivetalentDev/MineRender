@@ -1,7 +1,7 @@
 import { installMineRenderDataFixtures, mineRenderDataFixtures } from "./helpers/minerender-data";
 import { MineRenderData } from "../src/assets/MineRenderData";
 import test from "ava";
-import { AssetKey, AssetLoader, AssetSource, Caching, DisplayPosition, ItemDefaults, ItemGlint, ItemTints, Models, PersistentCache, shutdown } from "../src";
+import { AssetKey, AssetLoader, AssetSource, Caching, DisplayPosition, ItemDefaults, ImageLoader, ItemGlint, ItemTints, Models, ModelTextures, PersistentCache, SceneObject, shutdown } from "../src";
 import type { ItemModel, ItemModelContext, ItemTintSource, MinecraftAsset, Maybe, SpecialItemRenderer } from "../src";
 
 class MemoryCache extends PersistentCache<Map<string, string>> {
@@ -238,6 +238,36 @@ test("item glint uses nonempty enchantment objects and explicit boolean override
         { enchantments: {}, "minecraft:enchantments": {} }]) {
         t.throws(() => ItemGlint.enabled(components));
     }
+});
+
+test.serial("item glint prefers the modern texture and caches the legacy fallback", async t => {
+    const decode = ImageLoader.infoToCanvasData, getMeta = ModelTextures.getMeta;
+    ImageLoader.infoToCanvasData = async ({ width, height }) => ({
+        width, height, data: { canvas: { width, height } } as CanvasRenderingContext2D
+    });
+    ModelTextures.getMeta = async () => undefined;
+    t.teardown(() => { ImageLoader.infoToCanvasData = decode; ModelTextures.getMeta = getMeta; });
+
+    const modern = "misc/enchanted_glint_item", legacy = "misc/enchanted_item_glint";
+    const assets = { [`textures/${modern}`]: { width: 1, height: 1 }, [`textures/${legacy}`]: { width: 2, height: 2 } };
+    const owner = new SceneObject();
+    for (const [available, width, requests] of [
+        [assets, 1, [modern]], [{ [`textures/${legacy}`]: assets[`textures/${legacy}`] }, 2, [modern, legacy]]
+    ] as const) {
+        const source = new FixtureSource(available);
+        AssetLoader.addSource("test-items", source);
+        Caching.clear();
+        const glint = await ItemGlint.create(owner), cached = await ItemGlint.create(owner);
+        t.is(glint.material.uniforms.glintMap.value.image.width, width);
+        t.is(cached.material.uniforms.glintMap.value, glint.material.uniforms.glintMap.value);
+        t.deepEqual(source.calls.map(key => key.getFullPath()), requests);
+        glint.dispose();
+        cached.dispose();
+    }
+
+    AssetLoader.removeSource("test-items");
+    Caching.clear();
+    await t.throwsAsync(ItemGlint.create(owner), { message: `Missing item glint texture minecraft:${modern}` });
 });
 
 test("lodestone tracking enables glint only for normal compasses and respects explicit overrides", t => {
