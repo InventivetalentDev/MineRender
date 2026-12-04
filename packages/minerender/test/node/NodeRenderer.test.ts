@@ -285,6 +285,8 @@ for (const composer of [false, true]) test.serial(`reversed depth keeps its orde
     const offset = Materials.createEntityCanvasMaterial(createCanvas(1, 1) as unknown as HTMLCanvasElement, "cutout_z_offset");
     offset.map!.dispose();
     offset.map = null;
+    // Vanilla's -10 is too small for the 32-bit depth buffer of the native context on Linux, also with standard depth.
+    offset.polygonOffsetUnits = -1000;
     add(offset, "#00ff00", 0, 0);
     // Drawn later: one in the same plane as the offset material, one behind it.
     add(new MeshBasicMaterial(), "#ff0000", 0, 1);
@@ -293,7 +295,7 @@ for (const composer of [false, true]) test.serial(`reversed depth keeps its orde
         nearPixel(t, pixel(decode(await target.renderToBuffer()), 4, 4), [0, 255, 0, 255]);
         target.renderer.resetState();
     }
-    t.deepEqual([offset.polygonOffsetFactor, offset.polygonOffsetUnits], [-1, -10]);
+    t.deepEqual([offset.polygonOffsetFactor, offset.polygonOffsetUnits], [-1, -1000]);
 });
 
 test.serial("native disposal destroys factory contexts and preserves injected contexts", async t => {
