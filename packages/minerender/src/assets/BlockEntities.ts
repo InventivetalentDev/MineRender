@@ -4,6 +4,7 @@ import { Entities } from "./Entities";
 import { AssetLoader } from "./AssetLoader";
 import { AssetParser } from "./source";
 import { Caching } from "../cache/Caching";
+import type { EntityLayer, EntityModel, EntityModelPart, EntityTransformOp } from "../entity/EntityModel";
 import type { MinecraftAsset } from "../MinecraftAsset";
 import type { BlockStateProperties } from "../model/block/BlockStateProperties";
 import type { TripleArray } from "../model/Model";
@@ -19,8 +20,10 @@ export interface BlockEntityPart {
     layer?: string;
     /** Set only when the texture differs from the layer's default. */
     textureLocation?: string;
-    /** Offset of this part in model units, added to the block's own. */
-    translation?: TripleArray;
+    /** Replaces the model's own root transform. */
+    transform?: EntityTransformOp[];
+    /** Replaces the baked poses of named model parts. */
+    pose?: Record<string, EntityModelPart["pose"]>;
     /** Blockstate multipart syntax: every property must match, and "a|b" matches either value. */
     when?: Record<string, string>;
 }
@@ -95,12 +98,26 @@ export class BlockEntities {
         return { parts, rotation, translation: entry.translation ?? [0, 0, 0] };
     }
 
-    /** Placement of the block, or of one of its parts, in block space (0..16 per axis), applied on top of the model's own transform. */
-    public static matrix(resolved: ResolvedBlockEntity, matrix: Matrix4 = new Matrix4(), part?: BlockEntityPart): Matrix4 {
-        const [x, y, z] = part?.translation ?? [0, 0, 0];
+    /** Placement in block space (0..16 per axis), applied on top of the model's own transform. */
+    public static matrix(resolved: ResolvedBlockEntity, matrix: Matrix4 = new Matrix4()): Matrix4 {
         return matrix.makeTranslation(8, 0, 8)
             .multiply(new Matrix4().makeRotationY(resolved.rotation * Math.PI / 180))
-            .multiply(new Matrix4().makeTranslation(resolved.translation[0] + x - 8, resolved.translation[1] + y, resolved.translation[2] + z - 8));
+            .multiply(new Matrix4().makeTranslation(resolved.translation[0] - 8, resolved.translation[1], resolved.translation[2] - 8));
+    }
+
+    /** Copies a loaded model with the part's transform and pose, leaving the cached model unchanged. */
+    public static applyPart(model: EntityModel, part: BlockEntityPart): EntityModel {
+        const { transform = model.transform, pose } = part;
+        if (!pose) return { ...model, transform };
+        const posePart = (name: string, source: EntityModelPart): EntityModelPart => ({
+            ...source, pose: Object.prototype.hasOwnProperty.call(pose, name) ? pose[name] : source.pose,
+            children: Object.fromEntries(Object.entries(source.children).map(([child, value]) => [child, posePart(child, value)]))
+        });
+        const poseLayer = <T extends EntityLayer>(source: T): T => ({ ...source, layer: { ...source.layer, root: posePart("", source.layer.root) } });
+        return {
+            ...poseLayer(model), transform,
+            layers: model.layers && Object.fromEntries(Object.entries(model.layers).map(([name, layer]) => [name, poseLayer(layer)]))
+        };
     }
 
 }
