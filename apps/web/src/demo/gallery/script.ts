@@ -12,8 +12,8 @@ const tooltip = document.getElementById("tooltip") as HTMLImageElement;
 /** Image width and height; twice the displayed size for high-density screens. */
 const SIZE = 128;
 
-/** Blocks that are invisible in the game, and blocks whose special renderers MineRender does not support in a world. */
-const HIDDEN_BLOCKS = /^(air|cave_air|void_air|barrier|light|moving_piston|structure_void|.*copper_golem_statue)$/;
+/** Blocks that are invisible in the game. */
+const HIDDEN_BLOCKS = /^(air|cave_air|void_air|barrier|light|moving_piston|structure_void)$/;
 /** Models that need a chosen texture, or have no main layer to draw by default. */
 const HIDDEN_ENTITIES = /(_armor|_harness)(_baby)?$|^(player|player_slim|shield|zombie_nautilus_coral|copper_golem_(running|sitting|star)|boat|conduit|camel_husk(_baby)?)$/;
 
