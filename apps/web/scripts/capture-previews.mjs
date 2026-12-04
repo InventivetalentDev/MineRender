@@ -21,7 +21,7 @@ const PRESET = { viewport: { width: 900, height: 900 }, size: 320 };
 const PAGE = { viewport: { width: 1600, height: 900 }, size: 800 };
 
 /** Camera zoom for pages whose default view leaves a 16:9 picture mostly empty or cuts off the content. */
-const PAGE_ZOOM = { "demo/exports/": 1.6, "demo/world/": 0.65 };
+const PAGE_ZOOM = { "demo/exports/": 1.6, "demo/world/": 1.1 };
 
 /** The editor starts empty, so its picture shows this scene. */
 const EDITOR_SCENE = {
