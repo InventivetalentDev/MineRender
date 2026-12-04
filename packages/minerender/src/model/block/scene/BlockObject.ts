@@ -54,7 +54,7 @@ export class BlockObject extends SceneObject {
     private waterTint?: number;
     private _fluidModels: (ModelObject | InstanceReference<ModelObject>)[] = [];
     private _entities: EntityObject[] = [];
-    private _entityPlacement = new Matrix4();
+    private _entityPlacements: Matrix4[] = [];
     private _entityGeneration = 0;
 
     constructor(readonly blockState: BlockState, options?: Partial<BlockObjectOptions>) {
@@ -144,13 +144,12 @@ export class BlockObject extends SceneObject {
         if (!key) return undefined;
         const generation = this._entityGeneration;
         const created: EntityObject[] = [];
-        const placement = new Matrix4();
+        const placements: Matrix4[] = [];
         let resolved: Maybe<ResolvedBlockEntity>;
         try {
             resolved = BlockEntities.resolve(await BlockEntities.getIndex(key.root), key.toNamespacedString(), this.state);
             if (!resolved) return undefined;
             if (this.options.displayPosition) return false;
-            BlockEntities.matrix(resolved, placement);
             for (const part of resolved.parts) {
                 const [namespace, path] = part.model.includes(":") ? part.model.split(":") : [key.namespace, part.model];
                 let texture = part.textureLocation === undefined ? undefined
@@ -163,7 +162,9 @@ export class BlockObject extends SceneObject {
                 const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
                 const object = await this.scene.addEntity(entity, { wireframe: this.options.wireframe }) as EntityObject;
+                const placement = BlockEntities.matrix(resolved, undefined, part);
                 this.placeEntity(object, placement);
+                placements.push(placement);
                 created.push(object);
             }
         } catch (error) {
@@ -176,7 +177,7 @@ export class BlockObject extends SceneObject {
             this.removeEntities(created);
             return true;
         }
-        this._entityPlacement.copy(placement);
+        this._entityPlacements = placements;
         this._entities = created;
         this.placeEntities();
         this.setVisible(this.visible);
@@ -184,8 +185,8 @@ export class BlockObject extends SceneObject {
     }
 
     private placeEntities() {
-        for (const entity of this._entities) {
-            this.placeEntity(entity, this._entityPlacement);
+        for (const [index, entity] of this._entities.entries()) {
+            this.placeEntity(entity, this._entityPlacements[index]);
         }
     }
 

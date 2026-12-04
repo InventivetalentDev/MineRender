@@ -19,6 +19,8 @@ export interface BlockEntityPart {
     layer?: string;
     /** Set only when the texture differs from the layer's default. */
     textureLocation?: string;
+    /** Offset of this part in model units, added to the block's own. */
+    translation?: TripleArray;
     /** Blockstate multipart syntax: every property must match, and "a|b" matches either value. */
     when?: Record<string, string>;
 }
@@ -93,11 +95,12 @@ export class BlockEntities {
         return { parts, rotation, translation: entry.translation ?? [0, 0, 0] };
     }
 
-    /** Placement in block space (0..16 per axis), applied on top of the model's own transform. */
-    public static matrix(resolved: ResolvedBlockEntity, matrix: Matrix4 = new Matrix4()): Matrix4 {
+    /** Placement of the block, or of one of its parts, in block space (0..16 per axis), applied on top of the model's own transform. */
+    public static matrix(resolved: ResolvedBlockEntity, matrix: Matrix4 = new Matrix4(), part?: BlockEntityPart): Matrix4 {
+        const [x, y, z] = part?.translation ?? [0, 0, 0];
         return matrix.makeTranslation(8, 0, 8)
             .multiply(new Matrix4().makeRotationY(resolved.rotation * Math.PI / 180))
-            .multiply(new Matrix4().makeTranslation(resolved.translation[0] - 8, resolved.translation[1], resolved.translation[2] - 8));
+            .multiply(new Matrix4().makeTranslation(resolved.translation[0] + x - 8, resolved.translation[1] + y, resolved.translation[2] + z - 8));
     }
 
 }

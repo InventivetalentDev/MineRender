@@ -280,6 +280,28 @@ test.serial("placed player heads pass the default slim Steve texture to the enti
     block.dispose();
 });
 
+test.serial("a part's own translation turns with the block and stays when the block moves", async t => {
+    const { scene } = fixture(t);
+    BlockEntities.getIndex = async () => ({
+        "minecraft:copper_golem_statue": {
+            parts: [
+                { model: "minecraft:copper_golem", translation: [8, -0.5, 4], when: { copper_golem_pose: "standing" } },
+                { model: "minecraft:copper_golem_star", when: { copper_golem_pose: "standing|star" } }
+            ],
+            rotation: { property: "facing", degrees: { south: 0, east: 90 } }
+        }
+    });
+    const block = await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:copper_golem_statue")))!,
+        { initialState: { copper_golem_pose: "standing", facing: "east" } }) as BlockObject;
+    t.teardown(() => block.dispose());
+    const positions = () => block.blockEntities.map(entity => entity.position.toArray().map(value => Math.round(value * 1e6) / 1e6 + 0));
+    t.deepEqual(positions(), [[-4, -8.5, 0], [-8, -8, 8]]);
+    block.setPosition(new Vector3(16, 32, 0));
+    t.deepEqual(positions(), [[12, 23.5, 0], [8, 24, 8]]);
+    await block.setState("copper_golem_pose", "star");
+    t.deepEqual(positions(), [[8, 24, 8]]);
+});
+
 test.serial("each block-entity part is placed while the next part is still loading", async t => {
     const { scene, entities } = fixture(t);
     BlockEntities.getIndex = async () => ({
