@@ -6,6 +6,8 @@ import { ModelTextures } from "../src/assets/ModelTextures";
 import { Caching } from "../src/cache/Caching";
 import { UVMapper } from "../src/UVMapper";
 import { WrappedImage } from "../src/WrappedImage";
+import { CUBE_FACES } from "../src/CubeFace";
+import { ModelCulling } from "../src/model/ModelCulling";
 import type { Model } from "../src/model/Model";
 import type { CompatCanvas } from "../src/canvas/CanvasCompat";
 import type { ExtractableImageData } from "../src/ExtractableImageData";
@@ -71,6 +73,22 @@ test.serial("faces without texture references keep fallback UVs while textured f
     t.deepEqual(uv.slice(0, 8), [0, 0, 0.25, 0, 0, 0.25, 0.25, 0.25]);
     t.deepEqual(uv.slice(8, 16), [0.5, 1, 1, 1, 0.5, 0.5, 1, 0.5]);
     t.deepEqual(uv.slice(16, 24), [0, 1, 0.25, 1, 0, 0.75, 0.25, 0.75]);
+});
+
+test.serial("faces accept a texture variable without the # prefix", async t => {
+    stubTextures(t);
+    const atlas = async (texture: string) => {
+        const model: Model = {
+            textures: { all: "block/heavy_core" },
+            elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: Object.fromEntries(CUBE_FACES.map(face => [face, { texture }])) }]
+        };
+        const atlas = (await UVMapper.createAtlas(model))!;
+        t.is(model.elements![0].faces.east!.texture, texture);
+        return atlas;
+    };
+    const plain = await atlas("all"), prefixed = await atlas("#all");
+    t.deepEqual(plain.model.elements, prefixed.model.elements);
+    t.true(ModelCulling.isOpaqueFullCube(plain));
 });
 
 test.serial("faces resolve texture references through other variables", async t => {
