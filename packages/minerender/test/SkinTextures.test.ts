@@ -202,6 +202,22 @@ test.serial("player-head profiles preserve vanilla default UUID selection and re
     }
 });
 
+test.serial("player heads use legacy Steve and Alex textures when modern defaults are missing", async t => {
+    const { resources } = profiles(t);
+    const root = "https://assets.example/1.16.5";
+    ModelTextures.preload = async key => {
+        resources.push(key);
+        if (["entity/steve", "entity/alex"].includes(key.getFullPath())) return { key } as TextureAsset;
+    };
+    t.is((await PlayerHeadTextures.get(undefined, root)).texture.getFullPath(), "entity/steve");
+    t.is((await PlayerHeadTextures.get({ name: "Static", id: [0, 0, 1, 3] }, root)).texture.getFullPath(), "entity/steve");
+    t.is((await PlayerHeadTextures.get({ name: "Static", id: [-1, 0, 0, 0] }, root)).texture.getFullPath(), "entity/alex");
+    t.true(resources.every(key => key.root === root && key.extension === ".png"));
+
+    ModelTextures.preload = async () => undefined;
+    await t.throwsAsync(PlayerHeadTextures.get(undefined, root), { message: "Missing player-head texture minecraft:entity/player/slim/steve" });
+});
+
 test.serial("resolved profile skins prepare the hat once, retain shared ownership, and reject untrusted texture payloads", async t => {
     const url = "https://textures.minecraft.net/texture/resolved";
     const uppercaseUrl = "https://TEXTURES.minecraft.net/texture/resolved";

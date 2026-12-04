@@ -42,21 +42,31 @@ export class ItemGlint {
     public static async create(owner: SceneObject, baseMap?: Texture, root?: string,
                                entityMeshes?: readonly { mesh: Mesh; parent?: Mesh }[], kind: "item" | "armor" = "item"): Promise<ItemGlint> {
         const key = new AssetKey("minecraft", `enchanted_glint_${kind}`, "textures", "misc", "assets", ".png", root);
-        const assetKey = key.serialize(), textureKey = `item-glint:${assetKey}`;
+        const textureKey = `item-glint:${key.serialize()}`;
         let texture = Caching.textureCache.getIfPresent(textureKey);
         if (!texture) {
-            const pending = ModelTextures.get(key);
-            const cachedAsset = Caching.textureAssetCache.getIfPresent(assetKey);
-            const [image, metadata] = await Promise.all([pending, ModelTextures.getMeta(key)]);
-            if (!image) throw new Error(`Missing ${kind} glint texture ${key.toNamespacedString()}`);
-            // A cache clear during decoding must not restore an older source's texture.
-            if (cachedAsset && Caching.textureAssetCache.getIfPresent(assetKey) !== cachedAsset) return this.create(owner, baseMap, root, entityMeshes, kind);
-            texture = Caching.textureCache.get(textureKey, () => {
-                const texture = Textures.createCanvasTexture((image.data as CanvasRenderingContext2D).canvas);
-                texture.wrapS = texture.wrapT = metadata?.texture?.clamp ? ClampToEdgeWrapping : RepeatWrapping;
-                if (metadata?.texture?.blur) texture.magFilter = texture.minFilter = LinearFilter;
-                return texture;
-            });
+            const keys = [key];
+            if (kind === "item") keys.push(new AssetKey("minecraft", "enchanted_item_glint", "textures", "misc", "assets", ".png", root));
+            const generation = Caching.generation;
+            for (const candidate of keys) {
+                const assetKey = candidate.serialize();
+                const pending = ModelTextures.get(candidate);
+                const cachedAsset = Caching.textureAssetCache.getIfPresent(assetKey);
+                const [image, metadata] = await Promise.all([pending, ModelTextures.getMeta(candidate)]);
+                // A cache clear during lookup or decoding must not restore an older source's texture.
+                if (generation !== Caching.generation || (image && cachedAsset && Caching.textureAssetCache.getIfPresent(assetKey) !== cachedAsset)) {
+                    return this.create(owner, baseMap, root, entityMeshes, kind);
+                }
+                if (!image) continue;
+                texture = Caching.textureCache.get(textureKey, () => {
+                    const texture = Textures.createCanvasTexture((image.data as CanvasRenderingContext2D).canvas);
+                    texture.wrapS = texture.wrapT = metadata?.texture?.clamp ? ClampToEdgeWrapping : RepeatWrapping;
+                    if (metadata?.texture?.blur) texture.magFilter = texture.minFilter = LinearFilter;
+                    return texture;
+                });
+                break;
+            }
+            if (!texture) throw new Error(`Missing ${kind} glint texture ${key.toNamespacedString()}`);
         }
         const material = new ShaderMaterial({
             name: "item-glint", transparent: true, depthWrite: false, depthFunc: EqualDepth, side: DoubleSide, forceSinglePass: true,
