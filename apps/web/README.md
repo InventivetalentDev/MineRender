@@ -11,6 +11,8 @@ yarn workspace @minerender/web check       # loads every page and preset in head
 
 `check` starts the dev server on its own, reports the status line and console errors per page, and saves screenshots to `.screenshots/`. It uses the installed Google Chrome; set `CHROME_PATH` for another binary.
 
+`yarn workspace @minerender/web previews` captures the images of the overview page into `src/previews/`. Pass a path such as `demo/skin/` to capture only that page's links.
+
 For repeatable local-save streaming measurements, use the [world benchmark](benchmarks/README.md). It records cold and warm asset runs, source and placement timings, frame-callback gaps, JavaScript heap samples, and the exact world files used.
 
 ## Pages
@@ -41,3 +43,5 @@ The world page uses a separate streaming viewer. Select a world folder or region
 ## Adding a page
 
 Create `src/demo/<name>/index.html` (copy an existing one) and `script.ts`. A page constructs a `Playground` with serializable `defaults`, optional `presets`, an async `load(ctx, state)` that builds the scene for `state` and returns the content's bounds plus an `activate` callback that syncs the page controls, and optionally `code(state)` for the "Copy code" snippet. Loads run one at a time; a failed load keeps the previous preview and reverts the saved state.
+
+To list a page or preset on the overview page, add its link and image to `src/index.html`, then run `previews` with the page's path and commit the image.

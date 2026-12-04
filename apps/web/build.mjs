@@ -63,7 +63,7 @@ if (args.serve) {
 } else {
     if (args.production) await rm("dist", { recursive: true, force: true });
     await esbuild.build(options);
-    if (args.production) await Promise.all((await findFiles("./src/**/*.{html,css}")).map(async file => {
+    if (args.production) await Promise.all((await findFiles("./src/**/*.{html,css,webp}")).map(async file => {
         const output = `dist/${publicPath(sourcePath(file))}`;
         await mkdir(dirname(output), { recursive: true });
         if (!file.endsWith(".html")) return copyFile(file, output);
