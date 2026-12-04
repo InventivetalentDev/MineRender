@@ -87,6 +87,9 @@ Done:
 - Replace renamed block, item, and saved-entity IDs through the optional versioned `renames` dataset.
 - Read ZIP pack metadata, select version-applicable overlays, and filter lower-priority resources.
 - Fix `WrappedImage` frame math.
+- Request only vanilla namespaces from the vanilla asset host, and skip `.mcmeta` and built-in model files that don't exist.
+- Keep in-memory and persistent caches correct when asset sources or versions change during a load.
+- Read resource-pack ZIP entries directly instead of through the network request queue.
 
 Done (item rendering):
 
@@ -100,6 +103,10 @@ Done (item rendering):
 - Pre-1.13 numeric item IDs and damage values, including potions and spawn eggs, through `resolveLegacyItem`.
 - Item properties from supplied data components, stack counts, display contexts, and overrides.
   Shared playground controls include bundle, bow, crossbow, and indexed custom-model-data presets.
+- Bed, chest, banner, head, shulker-box, shield, conduit, and decorated-pot items before 1.21.4, which have no item definitions.
+- Default skins and item glint under their older texture names (1.16.5 and 1.17.1).
+- Banner, shield, and trident textures under their 26.1 paths.
+- `minecraft:empty` item model nodes.
 - Static and default item tint sources.
 - Supplied dye, map, firework, potion custom-color, and indexed custom-model-data tints, including GUI item contexts.
 - Potion and tipped-arrow colors from supplied potion IDs and visible custom effects, with a playground potion selector.
@@ -113,7 +120,8 @@ Composite items and items with glint do not use instancing.
 Remaining:
 
 - Glint on other special renderers.
-- Other special renderers.
+- The `standing_sign`, `hanging_sign`, `bell`, `book`, and `end_cube` special renderers.
+  No vanilla item definition in 1.21.11 or 26.3 uses them, but resource packs can.
 - Team colors (only declared defaults are used).
 - Other item registry defaults.
 - Automatic calculation of world and player state.
@@ -138,6 +146,9 @@ Done (follow-ups):
 - `uvlock`.
 - Display transforms.
 - Honor element `shade: false` in block models and world sections; item previews keep directional shading.
+- Resolve face textures written without `#`, such as the Heavy Core's, and 26.1 texture objects, such as glass.
+- Draw nothing for block models without geometry, such as barriers and light blocks.
+- Cull back faces of cutout and translucent models outside section meshes.
 
 ### 8. Skins and capes — medium
 
@@ -154,6 +165,9 @@ Done:
 Remaining:
 
 - Animated capes.
+- Armor from item IDs; `setArmor` accepts equipment asset IDs only.
+- Armor before 1.21.4, and armor on mobs and armor stands.
+- Elytra, and horse, wolf, and other non-humanoid equipment layers.
 - Consider sharing geometry construction with `EntityObject`.
 
 ### 9. Entity rendering completion — high
@@ -166,6 +180,10 @@ Done:
 - Compose selected entity layers with separate textures and named groups (e.g. sheep body and wool).
 - Support dataset render passes, emissive and scrolling materials, tint overrides, and renderer-specific root transforms.
 - Render supported block entities during block placement.
+- Draw placed banners in their dye color with their saved patterns.
+- Render end portals and end gateways.
+- Let block-entity index parts replace a model's root transform and part poses, for shulker-box directions,
+  enchanting-table and lectern books, and copper-golem statues. The published index doesn't contain these entries yet.
 - Play native and sampled procedural clips with synchronized, layer-specific playback.
 - Blend clips within a layer with explicit weights, and update weights without restarting playback.
 - Store clip blends in scene documents and edit them in the scene editor.
@@ -179,6 +197,11 @@ Default textures and root transforms come from the versioned entity dataset. Cal
 
 Remaining:
 
+- Republish the entity datasets with the statue, book, and shulker-box entries and the added entity textures
+  from `minecraft-extractors`. Then show copper-golem statues in the gallery demo.
+- Publish entity datasets for 26.2 and 26.3. Both fall back to 26.1.2, which has no sulfur cube or cushion model.
+- Saved sign text, decorated-pot sherds, and player-head profiles on placed blocks.
+- The beam of an active end gateway.
 - Runtime gameplay state selection, visibility changes, and animated renderer transforms.
 - Upside-down mobs named Dinnerbone or Grumm. Vanilla raises them by their bounding-box height, which no published dataset provides yet.
 
@@ -229,6 +252,8 @@ Done (redesign):
 - Pick rendered mobs through `world.raycastEntities`; the world demo inspects their type and saved position.
 - Resolve each block state once per placement group and yield to the event loop instead of a timer-driven batch queue.
 - Build section geometry in a browser worker.
+- Let apps set the section worker's URL, and warn when the worker fails to start.
+- Load the models and atlases of all distinct block states concurrently when placing structures with section meshing.
 - Group ready streamed columns with a four-column read window and refresh shared borders once per placement group.
 - Sort transparent model and fluid quads back to front within each atlas page.
 
@@ -244,11 +269,13 @@ Done (fluids):
 
 - Render sloped water/lava surfaces with still/flow textures and waterlogged blocks.
 - Cover intrinsic water in kelp, seagrass, and bubble columns.
+- Draw vanilla's water faces without seams when section meshing is off.
 
 Remaining:
 
 - Exact partial-shape ambient occlusion.
 - Light propagation. The published `blockLighting` dataset is not read yet.
+- Saved light on mobs and block entities, and brightness by time of day and dimension.
 - Intersecting surfaces and quad ordering across pages or sections remain approximate.
 - Per-position flower offsets. The published `blockAppearance` offsets are not read yet.
 - Draw glass and panes on the translucent page, as vanilla's render layers do (`blockAppearance` render layers);
@@ -256,8 +283,9 @@ Remaining:
 - Chunk-level visibility management and LOD. Section meshes already have bounds for Three.js frustum culling.
 - Older numeric biome arrays (the published `legacyBiomes` dataset is not read yet) and world-seed-based biome sampling.
 - Region decoding still runs on the main thread. Wasm or worker-side chunk parsing remains a scale option once placement stops dominating.
-- Measure real-world decoding, placement, frame stalls, and retained memory before choosing further worker or LOD work.
-  Use the [world-streaming benchmark](./apps/web/benchmarks/README.md): it records fixed local-save routes with cold and warm asset passes,
+- Measure newer and larger saves before choosing further worker or LOD work. The first results cover one Minecraft 1.16.2 save.
+  Use the [world-streaming benchmark](./apps/web/benchmarks/README.md) and its placement profiler.
+  The benchmark records fixed local-save routes with cold and warm asset passes,
   operation timings, frame-callback gaps, and JavaScript heap samples.
 - Fluid parity: read the published `fluidStates` dataset (fluid definitions, face-occlusion shapes, solidity and flow-blocking flags)
   and add water overlays against glass/leaves.
@@ -305,10 +333,12 @@ Done:
 - Load modern worlds' separate `entities/*.mca` files alongside terrain with shared cache limits and cancellation,
   including entity-only columns and world-folder imports.
 - Read structure palettes saved with either `Name`/`Properties` or the Minecraft 26.x `id`/`properties` fields.
+- Read NBT without `prismarine-nbt`, so bundlers need no Node polyfills or `eval` for it.
 
 Remaining:
 
 - Sponge biome and metadata import.
+- Saved mob appearance beyond sheep wool and fox, axolotl, and parrot variants, such as baby mobs, other variants, and equipment.
 - DataVersion-based block-state and NBT migration. Renamed IDs are already replaced (section 6).
 
 ### 14. GUI renderer parity — medium
@@ -355,5 +385,6 @@ Done:
 
 Remaining:
 
+- Remove Node polyfills that are no longer needed for NBT from `apps/site`, `apps/web`, `apps/embed`, and `examples/vite`.
 - Extend existing regression coverage as remaining model and blockstate features land.
 - Keep the consumer API contract in AGENTS.md as the beta compatibility baseline.

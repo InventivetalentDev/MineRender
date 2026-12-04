@@ -2,7 +2,7 @@ import { Logging } from "../src/util/log";
 import { installMineRenderDataFixtures, mineRenderDataFixtures } from "./helpers/minerender-data";
 import test, { ExecutionContext } from "ava";
 import { Color, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
-import { AssetKey } from "../src/assets/AssetKey";
+import { AssetKey, type BasicAssetKey } from "../src/assets/AssetKey";
 import { BlockEntities } from "../src/assets/BlockEntities";
 import { Biomes } from "../src/assets/Biomes";
 import { BlockStates } from "../src/assets/BlockStates";
@@ -12,6 +12,7 @@ import { Models } from "../src/assets/Models";
 import { Caching } from "../src/cache/Caching";
 import { CUBE_FACES, CubeFace } from "../src/CubeFace";
 import { Env, EnvProvider } from "../src/Env";
+import type { EntityModel } from "../src/entity/EntityModel";
 import { EntityObject } from "../src/entity/scene/EntityObject";
 import { isInstanceReference } from "../src/instance/InstanceReference";
 import { Materials } from "../src/Materials";
@@ -1507,11 +1508,35 @@ for (const failure of [new Error("column asset failed"), undefined]) {
     });
 }
 
+const emptyEntity = (key: BasicAssetKey): EntityModel => ({
+    id: key.toNamespacedString(), key, layer: { texture: [16, 16], root: { pose: { offset: [0, 0, 0], rotation: [0, 0, 0] }, cubes: [], children: {} } }
+});
+
+test.serial("a block joins the section mesh in states that draw no entity model", async t => {
+    const { world, states } = fixture(t, { sectionMeshing: true });
+    states.set("test:entity", { key: AssetKey.parse("blockstates", "test:entity"), variants: { "": { model: "test:block/cube" } } });
+    BlockEntities.getIndex = async () => ({ "test:entity": { parts: [{ model: "test:entity", when: { open: "true" } }] } });
+    const getEntity = Entities.getEntity, applyTextures = EntityObject.prototype["applyTextures"];
+    Entities.getEntity = async key => emptyEntity(key);
+    EntityObject.prototype["applyTextures"] = async () => undefined;
+    t.teardown(() => { Entities.getEntity = getEntity; EntityObject.prototype["applyTextures"] = applyTextures; });
+    for (const open of ["false", "true", "false"]) {
+        await world.setBlockAt([0, 0, 0], { type: "test:entity", properties: { open } });
+        t.is(world.getBlockAt(0, 0, 0)!.object?.blockEntities.length, open === "true" ? 1 : undefined);
+        t.is(renderedIndexCountAt(world, [0, 0, 0]), 36);
+    }
+});
+
 test.serial("parsed columns match single edits for section geometry and per-block cull masks", async t => {
     const { world, scene, states, place } = fixture(t, { sectionMeshing: true });
     states.set("test:entity", { key: AssetKey.parse("blockstates", "test:entity"),
         variants: { "": { model: "test:block/cube" } } });
-    BlockEntities.getIndex = async () => ({ "test:entity": { parts: [] } });
+    BlockEntities.getIndex = async () => ({ "test:entity": { parts: [{ model: "test:entity" }] } });
+    const getEntity = Entities.getEntity;
+    Entities.getEntity = async key => emptyEntity(key);
+    const applyTextures = EntityObject.prototype["applyTextures"];
+    EntityObject.prototype["applyTextures"] = async () => undefined;
+    t.teardown(() => { Entities.getEntity = getEntity; EntityObject.prototype["applyTextures"] = applyTextures; });
     const blocks = [
         { position: [14, 15, 0] as TripleArray, type: "test:entity" },
         { position: [15, 15, 0] as TripleArray, type: "test:cube" },
