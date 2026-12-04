@@ -3,6 +3,7 @@ import test, { ExecutionContext } from "ava";
 import { BoxGeometry, InstancedMesh, MeshBasicMaterial, Vector3 } from "three";
 import type { Compound, NBT } from "prismarine-nbt";
 import { BlockEntities } from "../src/assets/BlockEntities";
+import { Entities } from "../src/assets/Entities";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Models } from "../src/assets/Models";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
@@ -527,6 +528,29 @@ for (const parsed of [false, true]) test.serial(`block objects initialize concur
     }
 });
 
+test.serial("structure and parsed chunk placement keep banner patterns per cell", async t => {
+    const { world } = fixture(t);
+    const getIndex = BlockEntities.getIndex;
+    BlockEntities.getIndex = async () => ({});
+    t.teardown(() => { BlockEntities.getIndex = getIndex; });
+    const blocks = ["cross", "creeper"].map((pattern, x) => ({
+        type: "minecraft:white_banner", position: [x, 0, 0] as TripleArray,
+        nbt: { type: "compound", value: { patterns: { type: "list", value: { type: "compound", value: [
+            { pattern: { type: "string", value: `minecraft:${pattern}` }, color: { type: "string", value: "black" } }
+        ] } } } }
+    }));
+    const stone = { ...blocks[0], type: "minecraft:stone", position: [2, 0, 0] as TripleArray };
+    const data = new ChunkData();
+    for (const value of [...blocks, stone]) data.set(value.position[0], value);
+    await world.placeMultiBlock({ size: [3, 1, 1], blocks: [...blocks, stone] });
+    for (const parsed of [false, true]) {
+        if (parsed) await world.placeChunk({ x: 0, z: 0, sections: [{ y: 0, data }] });
+        t.deepEqual([0, 1, 2].map(x => (world.getBlockAt(x, 0, 0)!.object as BlockObject).options.bannerPatterns), [
+            [{ pattern: "minecraft:cross", color: "black" }], [{ pattern: "minecraft:creeper", color: "black" }], undefined
+        ]);
+    }
+});
+
 test.serial("structure placement creates only the last block object at a repeated index", async t => {
     const { world } = fixture(t);
     const init = BlockObject.prototype.init, created: string[] = [];
@@ -577,12 +601,17 @@ test.serial("structure placement skips block entities when preloading section mo
     const { scene } = fixture(t), world = new MineRenderWorld(scene, { sectionMeshing: true });
     const getIndex = BlockEntities.getIndex, preload = SectionModels.prototype.preload, prepare = SectionModels.prototype.prepareState;
     const calls: string[] = [];
-    BlockEntities.getIndex = async () => ({ "test:container": { parts: [] } });
+    BlockEntities.getIndex = async () => ({ "test:container": { parts: [{ model: "test:container" }] } });
+    const getEntity = Entities.getEntity, warn = console.warn;
+    Entities.getEntity = async () => undefined;
+    console.warn = () => undefined;
     SectionModels.prototype.preload = async state => { calls.push(state.key.toNamespacedString()); };
     SectionModels.prototype.prepareState = async () => undefined;
     t.teardown(async () => {
         await world.clear();
         BlockEntities.getIndex = getIndex;
+        Entities.getEntity = getEntity;
+        console.warn = warn;
         SectionModels.prototype.preload = preload;
         SectionModels.prototype.prepareState = prepare;
     });
