@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Image gallery | MineRender</title>
+    <link rel="stylesheet" href="../../demo_shared.css">
+    <style>
+        html { color-scheme: dark; }
+        .gallery-back { color: #9bdca4 !important; }
+        .gallery-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 24px 0 16px; padding: 12px 0; background: #14191f; border-bottom: 1px solid #39424e; }
+        .gallery-bar select, .gallery-bar input { font: inherit; color: inherit; background: #222b35; border: 1px solid #586575; border-radius: 4px; padding: 7px 9px; max-width: 100%; }
+        .gallery-bar :focus-visible { outline: 2px solid #a5e8b0; outline-offset: 3px; }
+        .gallery-bar label { display: flex; align-items: center; gap: 8px; }
+        .gallery-bar .playground-status { margin: 0; padding: 0; min-height: 0; border: 0; background: none; position: static; font-size: 14px; }
+        .gallery-bar .playground-status.error { color: #ffb5ad; }
+        #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+        #gallery a { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid #39424e; border-radius: 6px; background: #1e2730; color: #8d99a6; font-size: 12px; }
+        #gallery a[hidden] { display: none; }
+        #gallery a:hover, #gallery a:focus-visible { border-color: #9bdca4; background: #26352d; }
+        #gallery img { width: 64px; height: 64px; }
+        #tooltip { position: fixed; z-index: 2; left: 0; top: 0; width: auto !important; pointer-events: none; image-rendering: pixelated; }
+        #tooltip[hidden] { display: none !important; }
+        pre { overflow: auto; padding: 16px; border: 1px solid #39424e; border-radius: 8px; background: #1e2730; font: 12px/1.5 ui-monospace, monospace; }
+        summary { cursor: pointer; }
+    </style>
+</head>
+<body class="playground-index">
+    <main>
+        <a class="gallery-back" href="../../">← All playgrounds</a>
+        <h1>Image gallery</h1>
+        <p>Every picture and tooltip is a PNG from one <code>ImageRenderer</code>. Pictures render as they scroll into view. Select one to open it in its playground.</p>
+        <details><summary>Code</summary><pre>const images = new MineRender.ImageRenderer();
+
+// 8 image pixels per GUI pixel; equal requests share one image
+const { blob } = await images.render(
+    [{ item: "minecraft:item/diamond_sword", size: [16, 16] }],
+    { size: [128, 128], frame: [0, 0, 16, 16], signal }
+);
+picture.src = URL.createObjectURL(blob);
+
+// Blocks, entities, and players use scene object definitions
+await images.render({ type: "block", asset: "minecraft:furnace" }, { size: [128, 128] });
+
+// A higher priority moves the tooltip ahead of pictures that are still waiting
+const lines = await MineRender.GuiHelper.tooltip(["Diamond Sword"]);
+const tooltip = await images.render(lines, { scale: 4, priority: 10 });</pre></details>
+        <div class="gallery-bar">
+            <label>Show <select id="kind"><option value="items">Items</option><option value="blocks">Blocks</option><option value="entities">Entities</option><option value="players">Default players</option></select></label>
+            <label>Filter <input id="filter" type="search" placeholder="sword" autocomplete="off" spellcheck="false"></label>
+            <span id="status" class="playground-status">Loading…</span>
+        </div>
+        <div id="gallery"></div>
+        <img id="tooltip" alt="" hidden>
+    </main>
+    <script type="module" src="script.bundle.js"></script>
+</body>
+</html>
