@@ -564,7 +564,7 @@ export class Chunk<SectionMeshing extends boolean = false> {
     private async resolveState(stored: Block, indices: readonly number[], biomes: Map<string, Promise<boolean>>) {
         const blockState = await BlockStates.get(AssetKey.parse("blockstates", stored.type));
         let perBlock = !blockState || !this.sectionModels
-            || !!(blockState.key && await BlockEntities.hasRenderer(blockState.key));
+            || await BlockEntities.hasRenderer(blockState, stored.properties);
         const fluid = await getBlockFluidState(blockState?.key, stored.properties);
         const hasBiomes = this.getBiomeAt(this.x * 16, this.y * 16, this.z * 16) !== undefined
             || this.biomeAt?.(this.x * 16, this.y * 16 - 1, this.z * 16) !== undefined;

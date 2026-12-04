@@ -10,7 +10,7 @@ import { Maybe } from "../../../util/util";
 import { MineRenderError } from "../../../error/MineRenderError";
 import { BlockStateProperties, BlockStatePropertyDefaults } from "../BlockStateProperties";
 import { InstanceReference, isInstanceReference } from "../../../instance/InstanceReference";
-import { AssetKey, BasicAssetKey } from "../../../assets/AssetKey";
+import { AssetKey } from "../../../assets/AssetKey";
 import { BlockTints } from "../BlockTints";
 import { ModelCulling } from "../../ModelCulling";
 import { BlockStateResolver } from "../BlockStateResolver";
@@ -173,25 +173,27 @@ export class BlockObject extends SceneObject {
                     texture = (await PlayerHeadTextures.get(undefined, key.root)).texture;
                 }
                 if (texture) texture.root = key.root;
-                const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
+                const modelKey = new AssetKey(namespace, path, undefined, undefined, "entity-models", ".json", key.root);
+                const entity = await Entities.getEntity(modelKey, texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
                 const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
-                let model = entity;
+                const posed = BlockEntities.applyPart(entity, part);
+                let model = posed;
                 if (cloth) {
                     // Further draws of the same layer are numbered, so that flag animations move them too.
                     const layers: NonNullable<EntityModel["layers"]> = {
-                        ...entity.layers ?? { flag: entity },
-                        "flag#2": { key: entity.key, layer: entity.layer, render: "no_outline", ...cloth }
+                        ...posed.layers ?? { flag: posed },
+                        "flag#2": { key: entity.key, layer: posed.layer, render: "no_outline", ...cloth }
                     };
                     try {
                         const patterns = await BannerPatterns.getLayers(this.options.bannerPatterns, "banner", key.root);
                         for (const [index, draw] of patterns.entries()) {
-                            layers[`flag#${index + 3}`] = { key: entity.key, layer: entity.layer, render: "no_outline", ...draw };
+                            layers[`flag#${index + 3}`] = { key: entity.key, layer: posed.layer, render: "no_outline", ...draw };
                         }
                     } catch (error) {
                         log.warn(`Could not resolve banner patterns for ${key.toNamespacedString()}`, error);
                     }
-                    model = { ...entity, layers };
+                    model = { ...posed, layers };
                 }
                 const object = await this.scene.addEntity(model, { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);

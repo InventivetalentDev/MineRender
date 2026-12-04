@@ -341,7 +341,7 @@ export class MineRenderWorld<SectionMeshing extends boolean = false> {
                     const state = states.get(AssetKey.parse("blockstates", block.type).serialize());
                     if (!state) continue;
                     void (async () => {
-                        if (state.key && await BlockEntities.hasRenderer(state.key)) return;
+                        if (await BlockEntities.hasRenderer(state, block.properties)) return;
                         await this.sectionModels!.preload(state, block.properties);
                     })().catch(() => undefined);
                 }

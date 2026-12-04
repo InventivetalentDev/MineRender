@@ -3,6 +3,7 @@ import test, { ExecutionContext } from "ava";
 import { BoxGeometry, InstancedMesh, MeshBasicMaterial, Vector3 } from "three";
 import type { Compound, NBT } from "prismarine-nbt";
 import { BlockEntities } from "../src/assets/BlockEntities";
+import { Entities } from "../src/assets/Entities";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Models } from "../src/assets/Models";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
@@ -600,12 +601,17 @@ test.serial("structure placement skips block entities when preloading section mo
     const { scene } = fixture(t), world = new MineRenderWorld(scene, { sectionMeshing: true });
     const getIndex = BlockEntities.getIndex, preload = SectionModels.prototype.preload, prepare = SectionModels.prototype.prepareState;
     const calls: string[] = [];
-    BlockEntities.getIndex = async () => ({ "test:container": { parts: [] } });
+    BlockEntities.getIndex = async () => ({ "test:container": { parts: [{ model: "test:container" }] } });
+    const getEntity = Entities.getEntity, warn = console.warn;
+    Entities.getEntity = async () => undefined;
+    console.warn = () => undefined;
     SectionModels.prototype.preload = async state => { calls.push(state.key.toNamespacedString()); };
     SectionModels.prototype.prepareState = async () => undefined;
     t.teardown(async () => {
         await world.clear();
         BlockEntities.getIndex = getIndex;
+        Entities.getEntity = getEntity;
+        console.warn = warn;
         SectionModels.prototype.preload = preload;
         SectionModels.prototype.prepareState = prepare;
     });
