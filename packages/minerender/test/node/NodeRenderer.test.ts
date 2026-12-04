@@ -19,6 +19,7 @@ import { ImageRenderer } from "../../src/export/ImageRenderer";
 import type { MineRenderScene } from "../../src/renderer/MineRenderScene";
 import type { MinecraftAsset } from "../../src/MinecraftAsset";
 import type { Model } from "../../src/model/Model";
+import { Materials } from "../../src/Materials";
 import { ModelObject } from "../../src/model/scene/ModelObject";
 import { shutdown } from "../../src/shutdown";
 
@@ -257,6 +258,44 @@ test.serial("native rendering loads a skin and a shaded model atlas from local f
     });
     nearPixel(t, pixel(decode(await target.renderToBuffer()), 32, 40), [115, 115, 115, 255]);
     t.is(target.renderer.getContext().getError(), 0);
+});
+
+for (const composer of [false, true]) test.serial(`reversed depth keeps its order and polygon offsets after resetState with the composer ${composer ? "on" : "off"}`, async t => {
+    const context = createGL(8, 8, { createWebGL2Context: true, preserveDrawingBuffer: true }) as unknown as WebGL2RenderingContext;
+    t.teardown(() => context.getExtension("STACKGL_destroy_context")!.destroy());
+    // Native contexts lack the extension. Without it, depth uses half of its range, but its order is still reversed.
+    const getExtension = context.getExtension.bind(context) as (name: string) => unknown;
+    const canvas = { width: 8, height: 8, addEventListener() {}, removeEventListener() {} };
+    // resetState() reads the context's canvas.
+    Object.assign(context, { canvas, getExtension: (name: string) => name === "EXT_clip_control" ? { clipControlEXT() {} } : getExtension(name) });
+    const target = new NodeRenderer({
+        camera: { near: 1, far: 100, position: [0, 0, 10], lookingAt: [0, 0, 0] },
+        composer: { enabled: composer }, render: { antialias: false, reversedDepth: true }
+    }, { canvas, context, width: 8, height: 8 });
+    t.teardown(() => target.dispose());
+    const add = (material: MeshBasicMaterial, color: string, z: number, renderOrder: number) => {
+        material.color.set(color);
+        material.toneMapped = false;
+        const mesh = new Mesh(new PlaneGeometry(20, 20), material);
+        mesh.position.z = z;
+        mesh.renderOrder = renderOrder;
+        target.scene.add(mesh);
+        t.teardown(() => { mesh.geometry.dispose(); material.dispose(); });
+    };
+    const offset = Materials.createEntityCanvasMaterial(createCanvas(1, 1) as unknown as HTMLCanvasElement, "cutout_z_offset");
+    offset.map!.dispose();
+    offset.map = null;
+    // Vanilla's -10 is too small for the 32-bit depth buffer of the native context on Linux, also with standard depth.
+    offset.polygonOffsetUnits = -1000;
+    add(offset, "#00ff00", 0, 0);
+    // Drawn later: one in the same plane as the offset material, one behind it.
+    add(new MeshBasicMaterial(), "#ff0000", 0, 1);
+    add(new MeshBasicMaterial(), "#0000ff", -5, 2);
+    for (let frame = 0; frame < 3; frame++) {
+        nearPixel(t, pixel(decode(await target.renderToBuffer()), 4, 4), [0, 255, 0, 255]);
+        target.renderer.resetState();
+    }
+    t.deepEqual([offset.polygonOffsetFactor, offset.polygonOffsetUnits], [-1, -1000]);
 });
 
 test.serial("native disposal destroys factory contexts and preserves injected contexts", async t => {

@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, CustomBlending, DoubleSide, EqualDepth, Float32BufferAttribute, LinearFilter, Mesh, OneFactor, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector2, ZeroFactor } from "three";
+import { ClampToEdgeWrapping, CustomBlending, DoubleSide, EqualDepth, Float32BufferAttribute, LinearFilter, Mesh, NotEqualDepth, OneFactor, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector2, ZeroFactor } from "three";
 import type { BufferGeometry, Texture } from "three";
 import { AssetKey } from "../assets/AssetKey";
 import { Models } from "../assets/Models";
@@ -119,6 +119,10 @@ export class ItemGlint {
                 }
             `
         });
+        // With reversed depth, three swaps the equal and not-equal depth tests. test/ReversedDepth.test.ts checks that it still does.
+        material.onBeforeRender = renderer => {
+            material.depthFunc = renderer.state.buffers.depth.getReversed() ? NotEqualDepth : EqualDepth;
+        };
         if (!entityMeshes) Object.assign(material.defaultAttributeValues, { uvBounds: [0, 0, 1, 1] });
         const targets: { mesh: Mesh; parent?: Mesh }[] = entityMeshes ? [...entityMeshes] : [];
         if (!entityMeshes) owner.iterateAllMeshes(mesh => targets.push({ mesh }));
