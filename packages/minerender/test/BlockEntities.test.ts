@@ -3,6 +3,7 @@ import test, { ExecutionContext } from "ava";
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
+import { DYE_COLORS } from "../src/assets/BannerPatterns";
 import { BlockEntities, BlockEntityIndex } from "../src/assets/BlockEntities";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Entities } from "../src/assets/Entities";
@@ -278,6 +279,27 @@ test.serial("placed player heads pass the default slim Steve texture to the enti
         texture: new AssetKey("minecraft", "player/slim/steve", "textures", "entity", "assets", ".png", key.root).serialize()
     }]);
     block.dispose();
+});
+
+test.serial("placed banners draw their flag a second time in the block's dye color", async t => {
+    const { scene, entities } = fixture(t);
+    const parts = [{ model: "minecraft:wall_banner" }, { model: "minecraft:wall_banner", layer: "flag" }];
+    BlockEntities.getIndex = async () => ({ "minecraft:light_blue_wall_banner": { parts }, "minecraft:ominous_banner": { parts } });
+    const key = AssetKey.parse("blockstates", "minecraft:light_blue_wall_banner");
+    key.root = "https://example.test/1.21.11";
+    const banner = await scene.addBlock((await BlockStates.get(key))!) as BlockObject;
+    const [main, flag] = banner.blockEntities.map(entity => entity.entity);
+    t.is(main.layers, undefined);
+    t.deepEqual(Object.keys(flag.layers!), ["flag", "pattern_base"]);
+    const { texture, color, render, layer } = flag.layers!.pattern_base;
+    t.deepEqual([color, render], [DYE_COLORS.light_blue, "no_outline"]);
+    t.is(layer, flag.layers!.flag.layer);
+    t.is(texture!.serialize(), new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", key.root).serialize());
+    banner.dispose();
+
+    // A name that is not a dye keeps the plain flag.
+    await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:ominous_banner")))!);
+    t.deepEqual(entities().map(entity => entity.entity.layers), [undefined, undefined]);
 });
 
 test.serial("each block-entity part is placed while the next part is still loading", async t => {

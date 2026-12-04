@@ -16,6 +16,7 @@ import { ModelCulling } from "../../ModelCulling";
 import { BlockStateResolver } from "../BlockStateResolver";
 import { buildFluidBackQuads, FluidFaces, FluidKind, FluidRules, FluidSampler, resolveBlockFluidState } from "../../fluid/FluidGeometry";
 import { MineRenderData } from "../../../assets/MineRenderData";
+import { BannerPatterns } from "../../../assets/BannerPatterns";
 import { BlockEntities, ResolvedBlockEntity } from "../../../assets/BlockEntities";
 import { Entities } from "../../../assets/Entities";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
@@ -162,7 +163,10 @@ export class BlockObject extends SceneObject {
                 if (texture) texture.root = key.root;
                 const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
-                const object = await this.scene.addEntity(entity, { wireframe: this.options.wireframe }) as EntityObject;
+                const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
+                const model = cloth ? { ...entity, layers: { ...entity.layers ?? { flag: entity },
+                    pattern_base: { key: entity.key, layer: entity.layer, render: "no_outline" as const, ...cloth } } } : entity;
+                const object = await this.scene.addEntity(model, { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);
                 created.push(object);
             }

@@ -51,6 +51,15 @@ export class BannerPatterns {
         return Object.fromEntries(Object.entries(dyes).map(([name, dye]) => [name, dye.textureDiffuseColor])) as Record<DyeColor, number>;
     }
 
+    /** The dyed cloth a placed banner such as `minecraft:red_banner` shows below its patterns; undefined for other blocks. */
+    public static async getBlockBase(block: string, root?: string): Promise<BannerPatternDraw | undefined> {
+        const dye = /^minecraft:(\w+?)_(?:wall_)?banner$/.exec(block)?.[1];
+        if (!dye) return undefined;
+        const colors = await this.getColors(root);
+        if (!Object.prototype.hasOwnProperty.call(colors, dye)) return undefined;
+        return { color: colors[dye as DyeColor], texture: new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", root) };
+    }
+
     /** @deprecated Uses the fixed 1.21.11 palette. Use {@link getColors} for versioned colors. */
     public static getColor(color: unknown): number {
         if (typeof color !== "string" || !Object.prototype.hasOwnProperty.call(DYE_COLORS, color)) throw new Error(`Unsupported dye color ${color}`);
