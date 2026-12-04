@@ -20,7 +20,7 @@ import { BlockEntities, ResolvedBlockEntity } from "../../../assets/BlockEntitie
 import { Entities } from "../../../assets/Entities";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
 import { Biomes } from "../../../assets/Biomes";
-import type { Model, TripleArray } from "../../Model";
+import type { ItemModel, Model, TripleArray } from "../../Model";
 import { logger } from "../../../util/log";
 
 const log = logger("BlockObject");
@@ -148,8 +148,9 @@ export class BlockObject extends SceneObject {
         const id = key.toNamespacedString();
         let resolved: Maybe<ResolvedBlockEntity>;
         try {
-            const endPortal = BlockEntities.isEndPortal(id);
-            resolved = endPortal ? undefined : BlockEntities.resolve(await BlockEntities.getIndex(key.root), id, this.state);
+            const index = await BlockEntities.getIndex(key.root);
+            const endPortal = BlockEntities.isEndPortal(index, id);
+            resolved = BlockEntities.resolve(index, id, this.state);
             if (!resolved && !endPortal) return undefined;
             if (this.options.displayPosition) return false;
             if (endPortal) {
@@ -380,21 +381,29 @@ export class BlockObject extends SceneObject {
             this._isInstanced = true;
         } else {
          */
-        const entitiesDrawn = await this.createBlockEntities();
-        const variantsToCreate = await this.mapStateToVariant(this.state);
-        this._variants = variantsToCreate;
-        for (let blockStateVariant of variantsToCreate) {
-            // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
-            // A block whose entity is missing keeps the model as a visible placeholder.
-            if (entitiesDrawn !== false) {
-                const model = await this.getModel(blockStateVariant);
-                // Item layers become geometry when the model is created.
-                if (model ? !model.elements?.length && !model.textures?.layer0 : entitiesDrawn) continue;
+        const generation = this._entityGeneration;
+        try {
+            const entitiesDrawn = await this.createBlockEntities();
+            const variantsToCreate = await this.mapStateToVariant(this.state);
+            this._variants = variantsToCreate;
+            for (let blockStateVariant of variantsToCreate) {
+                // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
+                // A block whose entity is missing keeps the model as a visible placeholder.
+                if (entitiesDrawn !== false) {
+                    const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
+                    // Item layers, composite parts and special renderers become geometry when the model is created.
+                    const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
+                    if (model ? !drawable : entitiesDrawn) continue;
+                }
+                this._models.push(await this.createVariant(blockStateVariant));
             }
-            this._models.push(await this.createVariant(blockStateVariant));
+            await this.updateFluid(this._fluidSampler);
+            this.setVisible(this.visible);
+        } catch (error) {
+            // Nobody else can remove what this attempt added to the scene. A newer attempt owns its own models.
+            if (generation === this._entityGeneration) this.clearModels();
+            throw error;
         }
-        await this.updateFluid(this._fluidSampler);
-        this.setVisible(this.visible);
         /*
     }
 

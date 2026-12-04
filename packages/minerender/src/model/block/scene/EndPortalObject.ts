@@ -1,13 +1,16 @@
 import { Matrix3, MeshBasicMaterial, NoColorSpace, RepeatWrapping, Texture } from "three";
 import { AssetKey } from "../../../assets/AssetKey";
-import { ModelTextures } from "../../../assets/ModelTextures";
+import { AssetLoader } from "../../../assets/AssetLoader";
+import { AssetParser } from "../../../assets/source/parser/AssetParsers";
 import { Caching } from "../../../cache/Caching";
 import { CubeFace } from "../../../CubeFace";
 import { EntityObject } from "../../../entity/scene/EntityObject";
 import { MineRenderError } from "../../../error/MineRenderError";
+import { ImageLoader } from "../../../image/ImageLoader";
 import { Textures } from "../../../texture/Textures";
 import { Ticker } from "../../../Ticker";
 import type { EndPortalBlock } from "../../../assets/BlockEntities";
+import type { TextureAsset } from "../../Model";
 import type { SceneObjectOptions } from "../../../renderer/SceneObjectOptions";
 
 /** Layers of drifting points that vanilla adds up, from `RenderPipelines`. */
@@ -29,6 +32,7 @@ export class EndPortalObject extends EntityObject {
 
     private ticker?: number;
     private portalMaterial?: MeshBasicMaterial;
+    private loads = 0;
 
     constructor(readonly block: EndPortalBlock, private readonly root?: string, options?: Partial<SceneObjectOptions>) {
         const gateway = block === "minecraft:end_gateway";
@@ -48,12 +52,18 @@ export class EndPortalObject extends EntityObject {
     }
 
     async init(): Promise<void> {
-        this.portalMaterial = await EndPortalObject.getMaterial(this.block, this.root);
-        EndPortalObject.updateTime(this.portalMaterial);
-        await super.init(this.portalMaterial);
+        const load = ++this.loads;
+        const material = await EndPortalObject.getMaterial(this.block, this.root);
+        // The object was disposed while the textures loaded.
+        if (load !== this.loads) return;
+        this.portalMaterial = material;
+        EndPortalObject.updateTime(material);
+        await super.init(material);
+        this.updateTicker();
     }
 
     public disposeAndRemoveAllChildren() {
+        this.loads++;
         this.portalMaterial = undefined;
         this.updateTicker();
         super.disposeAndRemoveAllChildren();
@@ -62,6 +72,7 @@ export class EndPortalObject extends EntityObject {
     private updateTicker() {
         if (this.parent && this.portalMaterial) {
             this.ticker ??= Ticker.add(() => {
+                if (!this.visible) return;
                 EndPortalObject.updateTime(this.portalMaterial!);
                 this.notifyDirty();
             });
@@ -94,24 +105,34 @@ export class EndPortalObject extends EntityObject {
     }
 
     private static async getMaterial(block: EndPortalBlock, root?: string): Promise<MeshBasicMaterial> {
-        const load = async (type: string, ...paths: string[]): Promise<Texture> => {
-            for (const path of paths) {
-                const key = new AssetKey("minecraft", path, "textures", type, "assets", ".png", root);
-                const image = await ModelTextures.get(key);
-                if (!image) continue;
-                return Caching.textureCache.get(`end-portal:${key.serialize()}`, () => {
-                    const texture = Textures.createCanvasTexture((image.data as CanvasRenderingContext2D).canvas);
-                    texture.wrapS = texture.wrapT = RepeatWrapping;
-                    // Vanilla adds the stored values up without decoding them.
-                    texture.colorSpace = NoColorSpace;
-                    return texture;
-                })!;
-            }
-            throw new MineRenderError(`Missing end portal texture ${paths[0]}`);
-        };
         // 26.1 moved the portal texture into a directory.
-        const [sky, portal] = await Promise.all([load("environment", "end_sky"), load("entity", "end_portal", "end_portal/end_portal")]);
+        const [sky, portal] = await Promise.all([
+            this.getTexture(root, "environment", "end_sky"), this.getTexture(root, "entity", "end_portal", "end_portal/end_portal")
+        ]);
         return Caching.materialCache.get(`end-portal:${block}:${sky.uuid}:${portal.uuid}`, () => this.createMaterial(LAYERS[block], sky, portal)) as MeshBasicMaterial;
+    }
+
+    /** Loads the first path that exists, trying every path in one asset source before the next source. */
+    private static async getTexture(root: string | undefined, type: string, ...paths: string[]): Promise<Texture> {
+        const keys = paths.map(path => new AssetKey("minecraft", path, "textures", type, "assets", ".png", root));
+        const cacheKey = `end-portal:${keys[0].serialize()}`;
+        const cached = Caching.textureCache.getIfPresent(cacheKey);
+        if (cached) return cached;
+        const generation = Caching.generation;
+        const image = await Caching.canvasImageDataCache.get(cacheKey, async () => {
+            const found = await AssetLoader.getFirst<TextureAsset>(keys, AssetParser.IMAGE);
+            return found && ImageLoader.infoToCanvasData(found.asset);
+        });
+        if (!image) throw new MineRenderError(`Missing end portal texture ${paths[0]}`);
+        const create = () => {
+            const texture = Textures.createCanvasTexture((image.data as CanvasRenderingContext2D).canvas);
+            texture.wrapS = texture.wrapT = RepeatWrapping;
+            // Vanilla adds the stored values up without decoding them.
+            texture.colorSpace = NoColorSpace;
+            return texture;
+        };
+        // A cache clear during the load must not store an older source's texture.
+        return generation === Caching.generation ? Caching.textureCache.get(cacheKey, create)! : create();
     }
 
     private static createMaterial(count: number, sky: Texture, portal: Texture): MeshBasicMaterial {
