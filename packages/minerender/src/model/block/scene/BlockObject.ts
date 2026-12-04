@@ -148,13 +148,23 @@ export class BlockObject extends SceneObject {
         const generation = this._entityGeneration;
         const created: EntityObject[] = [];
         const placement = new Matrix4();
+        const id = key.toNamespacedString();
         let resolved: Maybe<ResolvedBlockEntity>;
         try {
-            resolved = BlockEntities.resolve(await BlockEntities.getIndex(key.root), key.toNamespacedString(), this.state);
-            if (!resolved) return undefined;
+            const index = await BlockEntities.getIndex(key.root);
+            const endPortal = BlockEntities.isEndPortal(index, id);
+            resolved = BlockEntities.resolve(index, id, this.state);
+            if (!resolved && !endPortal) return undefined;
             if (this.options.displayPosition) return false;
-            BlockEntities.matrix(resolved, placement);
-            for (const part of resolved.parts) {
+            if (endPortal) {
+                const { EndPortalObject } = await import("./EndPortalObject");
+                const object = new EndPortalObject(id, key.root, { wireframe: this.options.wireframe });
+                await this.scene.addSceneObject(object.entity, () => object);
+                this.placeEntity(object, placement);
+                created.push(object);
+            }
+            if (resolved) BlockEntities.matrix(resolved, placement);
+            for (const part of resolved?.parts ?? []) {
                 const [namespace, path] = part.model.includes(":") ? part.model.split(":") : [key.namespace, part.model];
                 let texture = part.textureLocation === undefined ? undefined
                     : AssetKey.parse("textures", part.textureLocation.replace(/^([^:]+:)?textures\//, "$1"));
@@ -188,7 +198,7 @@ export class BlockObject extends SceneObject {
                 created.push(object);
             }
         } catch (error) {
-            log.warn(`Could not draw block entity ${key.toNamespacedString()}, using its block model`, error);
+            log.warn(`Could not draw block entity ${id}, using its block model`, error);
             this.removeEntities(created);
             return false;
         }
@@ -392,22 +402,29 @@ export class BlockObject extends SceneObject {
             this._isInstanced = true;
         } else {
          */
-        const entitiesDrawn = await this.createBlockEntities();
-        const variantsToCreate = await this.mapStateToVariant(this.state);
-        this._variants = variantsToCreate;
-        for (let blockStateVariant of variantsToCreate) {
-            // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
-            // A block whose entity is missing keeps the model as a visible placeholder.
-            if (entitiesDrawn !== false) {
-                const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
-                // Item layers, composite parts and special renderers become geometry when the model is created.
-                const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
-                if (model ? !drawable : entitiesDrawn) continue;
+        const generation = this._entityGeneration;
+        try {
+            const entitiesDrawn = await this.createBlockEntities();
+            const variantsToCreate = await this.mapStateToVariant(this.state);
+            this._variants = variantsToCreate;
+            for (let blockStateVariant of variantsToCreate) {
+                // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
+                // A block whose entity is missing keeps the model as a visible placeholder.
+                if (entitiesDrawn !== false) {
+                    const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
+                    // Item layers, composite parts and special renderers become geometry when the model is created.
+                    const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
+                    if (model ? !drawable : entitiesDrawn) continue;
+                }
+                this._models.push(await this.createVariant(blockStateVariant));
             }
-            this._models.push(await this.createVariant(blockStateVariant));
+            await this.updateFluid(this._fluidSampler);
+            this.setVisible(this.visible);
+        } catch (error) {
+            // Nobody else can remove what this attempt added to the scene. A newer attempt owns its own models.
+            if (generation === this._entityGeneration) this.clearModels();
+            throw error;
         }
-        await this.updateFluid(this._fluidSampler);
-        this.setVisible(this.visible);
         /*
     }
 

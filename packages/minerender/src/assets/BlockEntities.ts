@@ -45,6 +45,9 @@ export interface ResolvedBlockEntity {
     translation: TripleArray;
 }
 
+/** Blocks whose renderer draws a screen-space starfield instead of an entity model. An index entry replaces it. */
+export type EndPortalBlock = "minecraft:end_portal" | "minecraft:end_gateway";
+
 /** Resolves blockstate properties into the entity models used to draw chests, beds, and other block entities. */
 export class BlockEntities {
 
@@ -67,6 +70,18 @@ export class BlockEntities {
             }
         });
         return index ?? {};
+    }
+
+    /** Whether the block ID, such as `minecraft:end_portal`, is drawn by the end portal renderer. */
+    public static isEndPortal(index: BlockEntityIndex, block: string): block is EndPortalBlock {
+        return (block === "minecraft:end_portal" || block === "minecraft:end_gateway") && !this.entry(index, block);
+    }
+
+    /** Whether a renderer draws the block in addition to its block model. Such blocks keep individual objects in a world. */
+    public static async hasRenderer(block: AssetKey): Promise<boolean> {
+        const id = block.toNamespacedString();
+        const index = await this.getIndex(block.root);
+        return this.isEndPortal(index, id) || !!this.entry(index, id);
     }
 
     /** The index entry of a block ID such as `minecraft:chest`. */
