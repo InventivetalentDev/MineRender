@@ -10,6 +10,7 @@ import { AssetKey } from "../assets/AssetKey";
 import { MineRenderWorld } from "./MineRenderWorld";
 import { isTripleArray, TripleArray } from "../model/Model";
 import { SectionModels } from "./SectionModels";
+import { BannerPatterns } from "../assets/BannerPatterns";
 import { BlockEntities } from "../assets/BlockEntities";
 import { SectionFluids, SectionMesh, SectionMeshEntry } from "./SectionMesh";
 import { FluidKind, getBlockFluidState } from "../model/fluid/FluidGeometry";
@@ -376,6 +377,8 @@ export class Chunk<SectionMeshing extends boolean = false> {
                         instanceMeshes: true,
                         maxInstanceCount: 2000,
                         initialState: stored.properties,
+                        bannerPatterns: BannerPatterns.getBlockDye(blockState.key?.toNamespacedString())
+                            ? BannerPatterns.fromNBT(block?.nbt) : undefined,
                         variantPosition, biome: context?.biome,
                         biomePosition: this.biomePosition(index, blockState, stored)
                     } });
@@ -485,6 +488,8 @@ export class Chunk<SectionMeshing extends boolean = false> {
                 instanceMeshes: true,
                 maxInstanceCount: 2000,
                 initialState: this.data.stateAt(this.data.idAt(index))!.properties,
+                bannerPatterns: BannerPatterns.getBlockDye(blockState.key?.toNamespacedString())
+                    ? BannerPatterns.fromNBT(this.data.get(index)?.nbt) : undefined,
                 variantPosition: this.positionAt(index), biome,
                 biomePosition: this.biomePosition(index, blockState, this.data.stateAt(this.data.idAt(index))!)
             })));
