@@ -323,7 +323,9 @@ export class UVMapper {
                 const faces: ModelFaces = {};
                 for (const name of CUBE_FACES) {
                     const face = element.faces[name];
-                    if (face) faces[name] = face;
+                    if (!face) continue;
+                    // Vanilla also accepts a variable without "#", as in block/heavy_core.
+                    faces[name] = !face.texture || face.texture.startsWith("#") ? face : { ...face, texture: `#${face.texture}` };
                 }
                 return { ...element, faces };
             });
