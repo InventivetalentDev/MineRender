@@ -1,3 +1,4 @@
+import "../../playground/sectionWorker";
 import {
     AnvilParser, AnvilWorldSource, AssetLoader, ChunkData, MineRenderWorld, Renderer, WorldStreamer,
     type AnvilChunk, type AnvilExternalChunkReader, type WorldChunkSource, type WorldEntityIntersection
