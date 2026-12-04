@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { EqualDepth, NotEqualDepth } from "three";
 import type { BufferGeometry, Camera, Material, Object3D, Scene, WebGLRenderer } from "three";
 import { Materials } from "../src/Materials";
+import { SpecialItems } from "../src/model/SpecialItems";
 
 const threeSource = (path: string) => readFileSync(require.resolve(`three/src/${path}`), "utf8");
 
@@ -23,10 +24,13 @@ test("three still needs the reversed-depth workarounds for equal depth tests and
 
 test("z-offset entity materials pull towards the camera with standard and reversed depth", t => {
     const material = Materials.createEntityCanvasMaterial({} as HTMLCanvasElement, "cutout_z_offset");
-    t.teardown(() => { material.map!.dispose(); material.dispose(); });
+    const item = SpecialItems.createMaterial(material, true);
+    t.teardown(() => { material.map!.dispose(); material.dispose(); item.dispose(); });
     for (const reversed of [true, false]) {
-        beforeRender(material, reversed);
-        t.is(material.polygonOffsetFactor, -1);
-        t.is(material.polygonOffsetUnits, reversed ? 10 : -10);
+        for (const target of [material, item]) {
+            beforeRender(target, reversed);
+            t.is(target.polygonOffsetFactor, -1);
+            t.is(target.polygonOffsetUnits, reversed ? 10 : -10);
+        }
     }
 });
