@@ -1,4 +1,5 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { Box3, ClampToEdgeWrapping, Color, CustomBlending, EqualDepth, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, OneFactor, Raycaster, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector3, ZeroFactor } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
@@ -47,6 +48,7 @@ function fixture(t: ExecutionContext) {
     Caching.clear();
     ModelTextures.getMeta = async () => undefined;
     ModelTextures.preload = async key => ({ key } as TextureAsset);
+    installPreloadedTextureSource(t);
     Models.getMerged = async key => { requests.push(key); return key.path === "missing" ? undefined : key.path === "side" ? side : model; };
     UVMapper.getAtlas = async value => value === side ? sideAtlas : atlas;
     Materials.getImage = () => placeholder;

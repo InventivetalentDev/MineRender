@@ -1,3 +1,4 @@
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { DataTexture, DoubleSide, MeshBasicMaterial, NearestFilter, SRGBColorSpace } from "three";
 import { Caching } from "../src/cache/Caching";
@@ -171,6 +172,7 @@ function profiles(t: ExecutionContext) {
     const resources: AssetKey[] = [];
     const lookups: string[] = [];
     ModelTextures.preload = async key => { resources.push(key); return { key } as TextureAsset; };
+    installPreloadedTextureSource(t);
     Skins.fromUsername = async name => { lookups.push(name); return undefined; };
     Skins.fromUuid = async uuid => { lookups.push(uuid); return `https://textures.minecraft.net/texture/${uuid}`; };
     t.teardown(() => { ModelTextures.preload = original.preload; Skins.fromUsername = original.name; Skins.fromUuid = original.skin; });
@@ -214,6 +216,7 @@ test.serial("player heads use legacy Steve and Alex textures when modern default
     t.is((await PlayerHeadTextures.get({ name: "Static", id: [-1, 0, 0, 0] }, root)).texture.getFullPath(), "entity/alex");
     t.true(resources.every(key => key.root === root && key.extension === ".png"));
 
+    Caching.clear();
     ModelTextures.preload = async () => undefined;
     await t.throwsAsync(PlayerHeadTextures.get(undefined, root), { message: "Missing player-head texture minecraft:entity/player/slim/steve" });
 });

@@ -1,9 +1,9 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { Box3, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Texture, Vector3 } from "three";
 import { AssetKey, BasicAssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
-import { AssetParser } from "../src/assets/source/parser/AssetParsers";
 import { BannerPatterns, DYE_COLORS } from "../src/assets/BannerPatterns";
 import { DecoratedPots } from "../src/assets/DecoratedPots";
 import { Entities, EntityModelOptions } from "../src/assets/Entities";
@@ -55,7 +55,7 @@ function patterns(t: ExecutionContext, assets: Record<string, unknown>) {
 
 function fixture(t: ExecutionContext) {
     const originals = { entity: Entities.getEntity, texture: ModelTextures.get, preload: ModelTextures.preload,
-        meta: ModelTextures.getMeta, image: Materials.getImage, atlas: UVMapper.getAtlas, first: AssetLoader.getFirst };
+        meta: ModelTextures.getMeta, image: Materials.getImage, atlas: UVMapper.getAtlas };
     const material = new MeshBasicMaterial();
     const requests: { key: BasicAssetKey, texture?: BasicAssetKey, options?: EntityModelOptions }[] = [];
     const textures: AssetKey[] = [];
@@ -71,14 +71,7 @@ function fixture(t: ExecutionContext) {
     };
     ModelTextures.getMeta = async () => undefined;
     ModelTextures.preload = async key => Caching.textureAssetCache.get(key.serialize(), async () => ({ key } as TextureAsset));
-    AssetLoader.getFirst = (async (keys, parser) => {
-        if (parser !== AssetParser.IMAGE) return originals.first.call(AssetLoader, keys, parser);
-        for (const key of keys) {
-            const asset = await ModelTextures.preload(key);
-            if (asset) return { key, asset };
-        }
-        return undefined;
-    }) as typeof AssetLoader.getFirst;
+    installPreloadedTextureSource(t);
     Entities.getEntity = async (key, texture, options) => {
         requests.push({ key, texture, options });
         const id = key.path;
@@ -138,7 +131,6 @@ function fixture(t: ExecutionContext) {
         Entities.getEntity = originals.entity;
         ModelTextures.get = originals.texture;
         ModelTextures.preload = originals.preload;
-        AssetLoader.getFirst = originals.first;
         ModelTextures.getMeta = originals.meta;
         Materials.getImage = originals.image;
         UVMapper.getAtlas = originals.atlas;
