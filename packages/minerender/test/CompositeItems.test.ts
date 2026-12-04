@@ -9,6 +9,7 @@ import { Models } from "../src/assets/Models";
 import { ModelTextures } from "../src/assets/ModelTextures";
 import { Caching } from "../src/cache/Caching";
 import type { CanvasImage } from "../src/canvas/CanvasImage";
+import type { TextureAsset } from "../src/MinecraftAsset";
 import { CUBE_FACES } from "../src/CubeFace";
 import type { ExtractableImageData } from "../src/ExtractableImageData";
 import { Geometries } from "../src/Geometries";
@@ -33,7 +34,7 @@ const meshes = (object: ModelObject | GuiObject): Mesh[] => {
 
 function fixture(t: ExecutionContext) {
     const original = { merged: Models.getMerged, atlas: UVMapper.getAtlas, image: Materials.getImage,
-        texture: ModelTextures.get, meta: ModelTextures.getMeta, entity: Entities.getEntity };
+        texture: ModelTextures.get, meta: ModelTextures.getMeta, preload: ModelTextures.preload, entity: Entities.getEntity };
     const scene = new MineRenderScene(), placeholder = new MeshBasicMaterial();
     const objects: ModelObject[] = [];
     const canvas = { width: 16, height: 16 };
@@ -70,6 +71,7 @@ function fixture(t: ExecutionContext) {
     };
     Materials.getImage = () => placeholder;
     ModelTextures.getMeta = async () => undefined;
+    ModelTextures.preload = async key => ({ key } as TextureAsset);
     ModelTextures.get = async () => ({ ...canvas, data: { canvas } } as unknown as ExtractableImageData);
     Entities.getEntity = async key => ({ key, id: "chest", texture: entityTexture, layer: { texture: [16, 16], root: {
         pose: { offset: [0, 0, 0], rotation: [0, 0, 0] }, children: {},
@@ -83,7 +85,7 @@ function fixture(t: ExecutionContext) {
         }
         Models.getMerged = original.merged; UVMapper.getAtlas = original.atlas;
         Materials.getImage = original.image; ModelTextures.get = original.texture;
-        ModelTextures.getMeta = original.meta; Entities.getEntity = original.entity;
+        ModelTextures.getMeta = original.meta; ModelTextures.preload = original.preload; Entities.getEntity = original.entity;
         frontAtlas.dispose(); sideAtlas.dispose(); placeholder.dispose(); sharedEntityMaterial.dispose();
         Caching.clear();
     });

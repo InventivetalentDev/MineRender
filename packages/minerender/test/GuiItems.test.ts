@@ -28,7 +28,7 @@ import { Axis } from "../src/Axis";
 
 function fixture(t: ExecutionContext) {
     const originals = { merged: Models.getMerged, atlas: UVMapper.getAtlas, image: Materials.getImage,
-        texture: ModelTextures.get, meta: ModelTextures.getMeta, shaded: Materials.createShadedCanvasMaterial };
+        texture: ModelTextures.get, meta: ModelTextures.getMeta, preload: ModelTextures.preload, shaded: Materials.createShadedCanvasMaterial };
     const scene = new MineRenderScene(), placeholder = new MeshBasicMaterial();
     const requests: AssetKey[] = [];
     let imageDisposals = 0;
@@ -46,6 +46,7 @@ function fixture(t: ExecutionContext) {
     const sideAtlas = new TextureAtlas(side, image, atlas.sizes, atlas.positions, false, {}, false);
     Caching.clear();
     ModelTextures.getMeta = async () => undefined;
+    ModelTextures.preload = async key => ({ key } as TextureAsset);
     Models.getMerged = async key => { requests.push(key); return key.path === "missing" ? undefined : key.path === "side" ? side : model; };
     UVMapper.getAtlas = async value => value === side ? sideAtlas : atlas;
     Materials.getImage = () => placeholder;
@@ -57,7 +58,7 @@ function fixture(t: ExecutionContext) {
         for (const object of [...scene.children]) { (object as GuiObject).dispose(); object.removeFromParent(); }
         Models.getMerged = originals.merged; UVMapper.getAtlas = originals.atlas;
         Materials.getImage = originals.image; ModelTextures.get = originals.texture;
-        ModelTextures.getMeta = originals.meta;
+        ModelTextures.getMeta = originals.meta; ModelTextures.preload = originals.preload;
         Materials.createShadedCanvasMaterial = originals.shaded;
         atlas.dispose(); sideAtlas.dispose(); placeholder.dispose(); Caching.clear();
     });
