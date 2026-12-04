@@ -300,6 +300,22 @@ test.serial("worn armor attaches by part, follows poses, survives slim changes a
     t.deepEqual(last.children, []);
 });
 
+test.serial("worn armor pieces on overlapping parts get different sizes", async t => {
+    const f = fixture(t), skin = await f.skin(false);
+    f.file.layers.boots.root.children.left_leg.cubes[0].origin = f.file.layers.boots.root.children.right_leg.cubes[0].origin = [-2, 0, -2];
+    f.file.layers.boots.root.children.left_leg.cubes[0].size = f.file.layers.boots.root.children.right_leg.cubes[0].size = [4, 4, 4];
+    await skin.init();
+    await skin.setArmor({ feet: "iron" });
+    const width = (group: string, part: string) => {
+        const object = skin.getGroupByName(group)!.children.find(child => child instanceof EntityObject) as EntityObject;
+        const geometry = object.getMeshByName(part)!.geometry;
+        geometry.computeBoundingBox();
+        return geometry.boundingBox!.getSize(new Vector3()).x;
+    };
+    const [left, right] = [width("leftLeg", "left_leg"), width("rightLeg", "right_leg")];
+    t.true(Math.abs(Math.abs(left - right) - 0.004) < 1e-5, `${left} ${right}`);
+});
+
 test.serial("superseded armor calls dispose their staged objects and keep only the latest set", async t => {
     const f = fixture(t), skin = await f.skin();
     const original = EntityObject.prototype.init;

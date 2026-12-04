@@ -557,7 +557,7 @@ test.serial("saved skin poses rotate actual joint groups and their overlays for 
     const armWidths = loaded.objects.map(object => {
         const mesh = object.object.getMeshByName("leftArm")!;
         mesh.geometry.computeBoundingBox();
-        return mesh.geometry.boundingBox!.max.x - mesh.geometry.boundingBox!.min.x;
+        return Math.round((mesh.geometry.boundingBox!.max.x - mesh.geometry.boundingBox!.min.x) * 10) / 10;
     });
     t.deepEqual(armWidths, [4, 3, 4]);
 });

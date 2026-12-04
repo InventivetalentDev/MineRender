@@ -8,6 +8,7 @@ import { Geometries } from "../src/Geometries";
 import { Materials } from "../src/Materials";
 import { EntityObject, EntityObjectOptions } from "../src/entity/scene/EntityObject";
 import type { EntityLayer, EntityModelCube, EntityModelPart, EntityTransformOp } from "../src/entity/EntityModel";
+import { COPLANAR_STEP } from "../src/util/_internal/coplanarStep";
 import type { DoubleArray } from "../src/model/Model";
 
 const cube: EntityModelCube = { origin: [1, 2, 3], size: [2, 3, 4], uv: [5, 6] };
@@ -346,4 +347,64 @@ test.serial("entity layers keep independent textures, UVs and poses under one sh
     legacy.entity.key = AssetKey.parse("entities", "custom:boat/oak");
     await legacy.init();
     t.is(requested.at(-1), "entity/boat/oak");
+});
+
+/** How much each named cube grew, in steps per axis. */
+function steps(object: EntityObject, name: string, size: number[], layer = "main"): number[] {
+    const geometry = object.getMeshByName(name, layer)!.geometry;
+    geometry.computeBoundingBox();
+    return geometry.boundingBox!.getSize(new Vector3()).toArray().map((value, axis) => Math.round((value - size[axis]) / COPLANAR_STEP / 2 * 100) / 100);
+}
+
+test.serial("cubes that overlap in a plane are separated in draw order without changing the model", t => {
+    const create = fixture(t);
+    const leg = (x: number): EntityModelPart => part({ pose: { offset: [x, 12, 0], rotation: [0, 0, 0] }, cubes: [{ origin: [-2, 0, -2], size: [4, 12, 4], uv: [0, 0] }] });
+    const root = part({ children: {
+        right_leg: leg(-1.9), left_leg: leg(1.9),
+        // Shares the legs' front plane, but only touches their top edge.
+        body: part({ cubes: [{ origin: [-4, 0, -2], size: [8, 12, 4], uv: [0, 0] }] }),
+        away: leg(10)
+    } });
+    const snapshot = JSON.stringify(root);
+    const object = create(root);
+    t.deepEqual(steps(object, "right_leg", [4, 12, 4]), [0, 0, 0]);
+    t.deepEqual(steps(object, "left_leg", [4, 12, 4]), [1, 1, 1]);
+    // The body's underside lies in the plane of both leg tops.
+    t.deepEqual(steps(object, "body", [8, 12, 4]), [2, 2, 2]);
+    t.deepEqual(steps(object, "away", [4, 12, 4]), [0, 0, 0]);
+    t.is(JSON.stringify(root), snapshot);
+});
+
+test.serial("coplanar cubes are found through rotated and scaled parts, and flat cubes stay flat", t => {
+    const create = fixture(t);
+    const box = (pose: Partial<EntityModelPart["pose"]>, origin: [number, number, number], size: [number, number, number]) =>
+        part({ pose: { offset: [0, 0, 0], rotation: [0, 0, 0], ...pose }, cubes: [{ origin, size, uv: [0, 0] }] });
+    const object = create(part({ children: {
+        base: box({}, [-4, -4, -4], [8, 8, 8]),
+        turned: box({ rotation: [0, Math.PI / 2, 0] }, [-4, -2, -2], [10, 4, 4]),
+        scaled: box({ scale: [2, 2, 2] }, [-1, 0, 1], [2, 2, 1]),
+        tilted: box({ rotation: [0.3, 0, 0] }, [-3, -3, -3], [6, 6, 6]),
+        flat: box({}, [-2, -2, 4], [4, 4, 0])
+    } }));
+    t.deepEqual(steps(object, "turned", [10, 4, 4]), [1, 1, 1]);
+    // Its front lies in the same plane as both the base and the turned box.
+    t.deepEqual(steps(object, "scaled", [2, 2, 1]), [2, 2, 2]);
+    t.deepEqual(steps(object, "tilted", [6, 6, 6]), [0, 0, 0]);
+    const flat = steps(object, "flat", [4, 4, 0]);
+    t.true(flat[0] > 0 && flat[1] > 0);
+    t.is(flat[2], 0);
+});
+
+test.serial("layers that draw the same cube keep it the same size", t => {
+    const create = fixture(t);
+    const root = () => part({ children: {
+        a: part({ cubes: [{ origin: [0, 0, 0], size: [4, 4, 4], uv: [0, 0] }] }),
+        b: part({ cubes: [{ origin: [2, 0, 0], size: [4, 4, 4], uv: [0, 0] }] })
+    } });
+    const layer = (): EntityLayer => ({ key: new BasicAssetKey("minecraft", "fixture"), layer: { texture: [64, 32], root: root() } });
+    const object = create(root(), [64, 32], undefined, { main: layer(), eyes: layer() });
+    for (const name of ["main", "eyes"]) {
+        t.deepEqual(steps(object, "a", [4, 4, 4], name), [0, 0, 0]);
+        t.deepEqual(steps(object, "b", [4, 4, 4], name), [1, 1, 1]);
+    }
 });

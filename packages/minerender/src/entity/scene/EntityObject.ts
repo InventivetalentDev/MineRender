@@ -17,6 +17,7 @@ import type { DoubleArray } from "../../model/Model";
 import type { Maybe } from "../../util/util";
 import { isMesh } from "../../util/three";
 import type { EntityAnimation } from "../EntityAnimation";
+import { separateCoplanarCubes } from "../_internal/coplanarCubes";
 import { EntityAnimationOptions, EntityAnimationPlayer, validateAnimationWeights } from "./EntityAnimationPlayer";
 import type { PalettedTextures } from "../../texture/PalettedTextures";
 import type { ItemGlint } from "../../model/ItemGlint";
@@ -284,7 +285,7 @@ export class EntityObject extends SceneObject {
             modelRoot.scale.set(-1, -1, 1);
         }
         this.add(modelRoot);
-        Object.entries(this.entityLayers).forEach(([name, layer], index) => {
+        Object.entries(separateCoplanarCubes(this.entityLayers)).forEach(([name, layer], index) => {
             const group = this.createGroup(`layer:${name}`);
             transformNode.add(group);
             const inward = !Materials.entityModeCulls(layer.render ?? layer.layer.render);

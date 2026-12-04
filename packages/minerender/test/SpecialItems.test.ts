@@ -28,6 +28,8 @@ import { UVMapper } from "../src/UVMapper";
 import { SkinTextures } from "../src/skin/SkinTextures";
 
 const coordinates = (v: Vector3) => v.toArray().map(value => Math.round(value * 1e6) / 1e6 + 0);
+/** Rounds away the growth that keeps overlapping cubes out of each other's planes. */
+const roundedBounds = (box: Box3) => [box.min, box.max].map(point => point.toArray().map(value => Math.round(value * 50) / 50 + 0));
 const specialPart = (object: Object3D, index = 0) => object.children[0].children[index] as EntityObject;
 const part = (children: Record<string, EntityModelPart> = {}, origin?: TripleArray, size: TripleArray = [8, 8, 8]): EntityModelPart => ({
     pose: { offset: [0, 0, 0], rotation: [0, 0, 0] },
@@ -277,7 +279,7 @@ test.serial("trident and conduit specials select their vanilla layers, solid mat
     t.deepEqual(entities.map(entity => Object.keys(entity.entity.layers!)), [["main"], ["shell"]]);
     t.deepEqual(entities.map(entity => coordinates(new Vector3(1, 2, 3).applyMatrix4(entity.matrix))), [[-7, -10, -11], [1, 2, 3]]);
     const bounds = [trident, conduit].map(object => new Box3().setFromObject(object));
-    t.deepEqual(bounds.map(box => [coordinates(box.min), coordinates(box.max)]), [
+    t.deepEqual(bounds.map(roundedBounds), [
         [[-10.5, -35, -8.5], [-5.5, -4, -7.5]], [[-3, -3, -3], [3, 3, 3]]
     ]);
     for (const [index, object] of [trident, conduit].entries()) {
@@ -476,7 +478,7 @@ test.serial("shield decoration switches the base texture and draws masks only on
     t.is(entities[2].getMeshByName("handle", "pattern_0"), undefined);
     plain.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(plain.getMeshByName("plate")!);
-    t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-14, -19, -7], [-2, 3, -6]]);
+    t.deepEqual(roundedBounds(bounds), [[-14, -19, -7], [-2, 3, -6]]);
     t.is(Object.keys(DYE_COLORS).length, 16);
 });
 
@@ -673,7 +675,8 @@ test.serial("invalid pattern components and missing textures fail before creatin
 
 test.serial("special shulker boxes use vanilla lid poses without changing cached entity data", async t => {
     const { create, requests, textures, models } = fixture(t);
-    for (const [openness, height] of [[undefined, 7.996], [0.5, 11.994], [1, 15.992], [2, 23.988]] as const) {
+    // The lid overlaps the base in the same planes, so it is 0.002 units larger on each side than in vanilla.
+    for (const [openness, height] of [[undefined, 7.998], [0.5, 11.996], [1, 15.994], [2, 23.99]] as const) {
         const object = await create({ type: "minecraft:shulker_box", texture: "pack:shulker_red", openness });
         t.false(object.isInstanced);
         const lid = object.getGroupByName("lid")!;
@@ -681,8 +684,8 @@ test.serial("special shulker boxes use vanilla lid poses without changing cached
         t.is(lid.rotation.y, (openness ?? 0) * Math.PI * 1.5);
         const bounds = new Box3().setFromObject(object);
         t.is(coordinates(bounds.min)[1], -7.996);
-        t.is(coordinates(bounds.max)[1], height);
-        if (openness === undefined) t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-7.996, -7.996, -7.996], [7.996, 7.996, 7.996]]);
+        t.true(Math.abs(bounds.max.y - height) < 1e-5);
+        if (openness === undefined) t.true(bounds.min.x < -7.99 && bounds.min.x > -8 && bounds.max.x > 7.99 && bounds.max.x < 8);
     }
     t.true(requests.every(request => request.key.path === "shulker_box" && (request.key as AssetKey).root === "https://example.test/pack"));
     t.true(textures.every(key => key.toNamespacedString() === "pack:entity/shulker/shulker_red" && key.root === "https://example.test/pack"));
@@ -724,7 +727,7 @@ test.serial("composite shulker items retain independent display poses, lighting,
     const [first, second] = composite.children as ModelObject[];
     t.deepEqual([first.getGroupByName("lid")!.position.y, second.getGroupByName("lid")!.position.y], [24, 16]);
     const bounds = new Box3().setFromObject(first);
-    t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-1.998, -0.998, 0.002], [5.998, 6.998, 7.998]]);
+    t.deepEqual([coordinates(bounds.min), coordinates(bounds.max)], [[-1.998999, -0.998, 0.001001], [5.998999, 6.998999, 7.998999]]);
     const firstMaterial = first.getMeshByName("base")!.material as MeshBasicMaterial;
     const secondMaterial = second.getMeshByName("base")!.material as MeshBasicMaterial;
     t.not(firstMaterial.customProgramCacheKey(), "special-item-side:bound-uvs");
