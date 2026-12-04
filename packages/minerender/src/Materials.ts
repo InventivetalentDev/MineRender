@@ -79,10 +79,14 @@ export class Materials {
                 material.polygonOffset = true;
                 material.polygonOffsetFactor = -1;
                 material.polygonOffsetUnits = -10;
-                // With reversed depth, three negates only the factor. test/ReversedDepth.test.ts checks that it still does.
+                // With reversed depth, three negates only the factor. This sends both values negated, after three has cached
+                // the original ones: three then skips its own call for this draw. test/ReversedDepth.test.ts checks both.
                 // It uses `this` so that clones can share it.
                 material.onBeforeRender = function(renderer) {
-                    this.polygonOffsetUnits = renderer.state.buffers.depth.getReversed() ? 10 : -10;
+                    const { state } = renderer;
+                    if (!state.buffers.depth.getReversed()) return;
+                    state.setPolygonOffset(true, this.polygonOffsetFactor, this.polygonOffsetUnits);
+                    renderer.getContext().polygonOffset(-this.polygonOffsetFactor, -this.polygonOffsetUnits);
                 };
                 break;
             case "solid":

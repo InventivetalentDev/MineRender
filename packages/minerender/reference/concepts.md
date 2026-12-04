@@ -20,7 +20,7 @@ For GUI camera fitting, use [GuiObject](/api/index/classes/GuiObject)'s `bounds`
 
 `render.pixelRatio` sets drawing-buffer pixels per CSS pixel, with a default of `1`. It changes image-export resolution; layout and inspector picking use CSS pixels.
 
-In perspective views of large scenes, thin layers such as rails, carpets and redstone can flicker against the block below them. Set `render.reversedDepth` to `true` to spread depth precision evenly over distance:
+In perspective views of large scenes, thin layers such as rails, carpets and redstone can flicker against the block below them. Set `render.reversedDepth` to `true` to improve depth precision far from the camera:
 
 ```ts
 const renderer = new Renderer({
@@ -29,9 +29,9 @@ const renderer = new Renderer({
 });
 ```
 
-The option defaults to `false`. It needs the `EXT_clip_control` WebGL extension; without it, three.js logs a warning and the renderer uses standard depth. `renderer.renderer.capabilities.reversedDepthBuffer` reports the result. The gain also depends on the GPU: a canvas with a floating-point depth buffer benefits, while one with a 24-bit integer buffer stays close to standard depth. Raising `camera.near` helps on every GPU. Orthographic cameras already have even precision.
+The option defaults to `false`. It needs the `EXT_clip_control` WebGL extension; without it, three.js logs a warning and the renderer uses standard depth. `renderer.renderer.capabilities.reversedDepthBuffer` reports the result. The gain can vary between GPUs. With standard depth, raising `camera.near` also helps. Orthographic cameras gain nothing, because their precision is already even.
 
-three.js corrects ordinary materials for reversed depth, but your own materials need care with `depthFunc: EqualDepth`, which three.js turns into "not equal", and with `polygonOffsetUnits`, whose sign it does not flip. Do not use the renderer's camera with another renderer that has standard depth.
+three.js corrects ordinary materials for reversed depth, but your own materials need care with two settings. three.js swaps `EqualDepth` with `NotEqualDepth`, and `AlwaysDepth` with `NeverDepth`. It also flips the sign of `polygonOffsetFactor` but not of `polygonOffsetUnits`. Do not use the renderer's camera with another renderer that has standard depth.
 
 ## Await initialization
 

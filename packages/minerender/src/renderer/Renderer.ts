@@ -608,6 +608,8 @@ export class Renderer implements Disposable {
             this._stats.begin();
         }
 
+        if (this.options.render.reversedDepth) this.restoreReversedDepth();
+
         if (this.options.composer.enabled && this.composer) {
             this.composer.render();
         } else {
@@ -621,6 +623,14 @@ export class Renderer implements Disposable {
             this._stats.end();
         }
 
+    }
+
+    /** three's `resetState()`, which callers need when they share the WebGL context, switches back to standard depth. */
+    private restoreReversedDepth(): void {
+        const { capabilities, state } = this.renderer;
+        if (!capabilities.reversedDepthBuffer || state.buffers.depth.getReversed()) return;
+        state.buffers.depth.setReversed(true);
+        state.buffers.depth.setClear(1);
     }
 
     //</editor-fold>
@@ -836,10 +846,9 @@ export interface RenderOptions {
     renderAlways: boolean;
     /**
      * Stores depth with the far plane at 0 (default false), so thin layers such as rails and carpets stop flickering
-     * against the block below in distant views. Needs the `EXT_clip_control` extension and a floating-point depth buffer:
-     * without the extension, three.js logs a warning and uses standard depth; a 24-bit integer buffer gains little.
-     * `renderer.renderer.capabilities.reversedDepthBuffer` reports whether it is active. Do not use the camera with
-     * another renderer that has standard depth.
+     * against the block below in distant views. Needs the `EXT_clip_control` extension; without it, three.js logs a warning
+     * and uses standard depth. `renderer.renderer.capabilities.reversedDepthBuffer` reports whether it is active.
+     * Do not use the camera with another renderer that has standard depth.
      */
     reversedDepth?: boolean;
 }
