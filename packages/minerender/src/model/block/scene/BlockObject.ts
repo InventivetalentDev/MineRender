@@ -164,8 +164,9 @@ export class BlockObject extends SceneObject {
                 const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
                 const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
+                // A further draw of the same layer is named with a number, so that flag animations move it too.
                 const model = cloth ? { ...entity, layers: { ...entity.layers ?? { flag: entity },
-                    pattern_base: { key: entity.key, layer: entity.layer, render: "no_outline" as const, ...cloth } } } : entity;
+                    "flag#2": { key: entity.key, layer: entity.layer, render: "no_outline" as const, ...cloth } } } : entity;
                 const object = await this.scene.addEntity(model, { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);
                 created.push(object);

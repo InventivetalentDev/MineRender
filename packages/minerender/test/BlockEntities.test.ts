@@ -297,11 +297,14 @@ test.serial("placed banners draw their flag a second time in the block's dye col
     const banner = await scene.addBlock((await BlockStates.get(key))!) as BlockObject;
     const [main, flag] = banner.blockEntities.map(entity => entity.entity);
     t.is(main.layers, undefined);
-    t.deepEqual(Object.keys(flag.layers!), ["flag", "pattern_base"]);
-    const { texture, color, render, layer } = flag.layers!.pattern_base;
+    t.deepEqual(Object.keys(flag.layers!), ["flag", "flag#2"]);
+    const { texture, color, render, layer } = flag.layers!["flag#2"];
     t.deepEqual([color, render], [DYE_COLORS.light_blue, "no_outline"]);
     t.is(layer, flag.layers!.flag.layer);
     t.is(texture!.serialize(), new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", key.root).serialize());
+    const object = banner.blockEntities[1];
+    object.playAnimation({ layer: "flag", length: 1, loop: true, bones: { root: { rotation: [{ time: 0, value: [0.5, 0, 0], interpolation: "linear" }] } } });
+    t.deepEqual(["flag", "flag#2"].map(name => object.getGroupByName("root", name)!.rotation.x), [0.5, 0.5]);
     banner.dispose();
 
     // A name that is not a dye keeps the plain flag.
