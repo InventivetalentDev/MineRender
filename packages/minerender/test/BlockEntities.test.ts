@@ -4,7 +4,7 @@ import test, { ExecutionContext } from "ava";
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
-import { DYE_COLORS } from "../src/assets/BannerPatterns";
+import { BannerPatterns, DYE_COLORS } from "../src/assets/BannerPatterns";
 import { BlockEntities, BlockEntityIndex } from "../src/assets/BlockEntities";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Entities } from "../src/assets/Entities";
@@ -290,24 +290,81 @@ test.serial("placed player heads pass the default slim Steve texture to the enti
     block.dispose();
 });
 
-test.serial("placed banners draw their flag a second time in the block's dye color", async t => {
+test("banner NBT preserves valid pattern order and skips malformed entries and pre-1.13 colors", t => {
+    const string = (value: string) => ({ type: "string", value });
+    const int = (value: number) => ({ type: "int", value });
+    const compound = (value: unknown) => ({ type: "compound", value });
+    const list = (...value: unknown[]) => ({ type: "list", value: { type: "compound", value } });
+    const blue = string("blue"), red = string("red");
+    const inline = { asset_id: "pack:stripe", translation_key: "pattern.stripe" };
+    t.deepEqual(BannerPatterns.fromNBT(compound({ patterns: list(
+        { pattern: string("minecraft:creeper"), color: blue },
+        { pattern: string("bad id"), color: red },
+        { pattern: string("minecraft:cross"), color: string("unknown") },
+        { pattern: compound({ asset_id: string(inline.asset_id) }), color: blue },
+        { pattern: compound({ asset_id: string(inline.asset_id), translation_key: string(inline.translation_key) }), color: red }
+    ) })), [{ pattern: "minecraft:creeper", color: "blue" }, { pattern: inline, color: "red" }]);
+    const Patterns = list(
+        { Pattern: string("cre"), Color: int(14) },
+        { Pattern: string("toString"), Color: int(0) },
+        { Pattern: string("cr"), Color: int(16) },
+        null,
+        { Pattern: string("bs"), Color: int(0) }
+    );
+    t.deepEqual(BannerPatterns.fromNBT(compound({ Patterns })), [
+        { pattern: "minecraft:creeper", color: "red" }, { pattern: "minecraft:stripe_bottom", color: "white" }
+    ]);
+    t.is(BannerPatterns.fromNBT(compound({ Patterns, Base: int(0) })), undefined);
+    t.is(BannerPatterns.fromNBT(compound({ Patterns: list(null) })), undefined);
+});
+
+test.serial("missing registries use stock textures only for known vanilla patterns", async t => {
+    AssetLoader["_SOURCES"] = [];
+    const root = "https://example.test/1.20.4";
+    const [draw] = await BannerPatterns.getLayers([{ pattern: "minecraft:stripe_bottom", color: "red" }], "banner", root);
+    t.is(draw.texture.serialize(), new AssetKey("minecraft", "banner/stripe_bottom", "textures", "entity", "assets", ".png", root).serialize());
+    t.is(draw.color, DYE_COLORS.red);
+    for (const pattern of ["pack:stripe_bottom", "minecraft:unknown"]) {
+        await t.throwsAsync(BannerPatterns.getLayers([{ pattern, color: "red" }], "banner", root),
+            { message: `Missing banner pattern ${pattern}` });
+    }
+});
+
+test.serial("placed banners draw ordered patterns above the block's dye color", async t => {
     const { scene, entities } = fixture(t);
     const parts = [{ model: "minecraft:wall_banner" }, { model: "minecraft:wall_banner", layer: "flag" }];
     BlockEntities.getIndex = async () => ({ "minecraft:light_blue_wall_banner": { parts }, "minecraft:ominous_banner": { parts } });
     const key = AssetKey.parse("blockstates", "minecraft:light_blue_wall_banner");
     key.root = "https://example.test/1.21.11";
-    const banner = await scene.addBlock((await BlockStates.get(key))!) as BlockObject;
+    const state = (await BlockStates.get(key))!;
+    const pattern = { asset_id: "stripe_bottom", translation_key: "pattern.stripe" };
+    const banner = await scene.addBlock(state, { bannerPatterns: [
+        { pattern, color: "red" }, { pattern: { asset_id: "cross", translation_key: "pattern.cross" }, color: "black" }
+    ] }) as BlockObject;
+    pattern.asset_id = "skull";
+    t.deepEqual(banner.options.bannerPatterns?.[0].pattern, { ...pattern, asset_id: "stripe_bottom" });
     const [main, flag] = banner.blockEntities.map(entity => entity.entity);
     t.is(main.layers, undefined);
-    t.deepEqual(Object.keys(flag.layers!), ["flag", "flag#2"]);
+    t.deepEqual(Object.keys(flag.layers!), ["flag", "flag#2", "flag#3", "flag#4"]);
+    t.deepEqual([flag.layers!["flag#3"], flag.layers!["flag#4"]].map(draw => [draw.texture?.path, draw.color, draw.render]), [
+        ["banner/stripe_bottom", DYE_COLORS.red, "no_outline"], ["banner/cross", DYE_COLORS.black, "no_outline"]
+    ]);
     const { texture, color, render, layer } = flag.layers!["flag#2"];
     t.deepEqual([color, render], [DYE_COLORS.light_blue, "no_outline"]);
     t.is(layer, flag.layers!.flag.layer);
     t.is(texture!.serialize(), new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", key.root).serialize());
     const object = banner.blockEntities[1];
     object.playAnimation({ layer: "flag", length: 1, loop: true, bones: { root: { rotation: [{ time: 0, value: [0.5, 0, 0], interpolation: "linear" }] } } });
-    t.deepEqual(["flag", "flag#2"].map(name => object.getGroupByName("root", name)!.rotation.x), [0.5, 0.5]);
+    t.deepEqual(["flag", "flag#2", "flag#3", "flag#4"].map(name => object.getGroupByName("root", name)!.rotation.x), [0.5, 0.5, 0.5, 0.5]);
     banner.dispose();
+
+    AssetLoader["_SOURCES"] = [];
+    const warnings: unknown[] = [];
+    console.warn = (...args) => { warnings.push(args); };
+    const plain = await scene.addBlock(state, { bannerPatterns: [{ pattern: "pack:missing", color: "blue" }] }) as BlockObject;
+    t.deepEqual(Object.keys(plain.blockEntities[1].entity.layers!), ["flag", "flag#2"]);
+    t.is(warnings.length, 1);
+    plain.dispose();
 
     // A name that is not a dye keeps the plain flag.
     await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:ominous_banner")))!);

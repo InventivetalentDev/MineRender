@@ -16,9 +16,10 @@ import { ModelCulling } from "../../ModelCulling";
 import { BlockStateResolver } from "../BlockStateResolver";
 import { buildFluidBackQuads, FluidFaces, FluidKind, FluidRules, FluidSampler, resolveBlockFluidState } from "../../fluid/FluidGeometry";
 import { MineRenderData } from "../../../assets/MineRenderData";
-import { BannerPatterns } from "../../../assets/BannerPatterns";
+import { BannerPatterns, type BannerPattern, type DyeColor } from "../../../assets/BannerPatterns";
 import { BlockEntities, ResolvedBlockEntity } from "../../../assets/BlockEntities";
 import { Entities } from "../../../assets/Entities";
+import type { EntityModel } from "../../../entity/EntityModel";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
 import { Biomes } from "../../../assets/Biomes";
 import type { ItemModel, Model, TripleArray } from "../../Model";
@@ -61,6 +62,7 @@ export class BlockObject extends SceneObject {
     constructor(readonly blockState: BlockState, options?: Partial<BlockObjectOptions>) {
         super(options);
         this.options = merge({}, BlockObject.DEFAULT_OPTIONS, options ?? {});
+        if (options?.bannerPatterns !== undefined) this.options.bannerPatterns = structuredClone(options.bannerPatterns);
         this.variantPosition = options?.variantPosition ? [...options.variantPosition] : undefined;
         this.biomePosition = options?.biomePosition ? [...options.biomePosition] : undefined;
         //TODO
@@ -164,9 +166,23 @@ export class BlockObject extends SceneObject {
                 const entity = await Entities.getEntity(new BasicAssetKey(namespace, path), texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
                 const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
-                // A further draw of the same layer is named with a number, so that flag animations move it too.
-                const model = cloth ? { ...entity, layers: { ...entity.layers ?? { flag: entity },
-                    "flag#2": { key: entity.key, layer: entity.layer, render: "no_outline" as const, ...cloth } } } : entity;
+                let model = entity;
+                if (cloth) {
+                    // Further draws of the same layer are numbered, so that flag animations move them too.
+                    const layers: NonNullable<EntityModel["layers"]> = {
+                        ...entity.layers ?? { flag: entity },
+                        "flag#2": { key: entity.key, layer: entity.layer, render: "no_outline", ...cloth }
+                    };
+                    try {
+                        const patterns = await BannerPatterns.getLayers(this.options.bannerPatterns, "banner", key.root);
+                        for (const [index, draw] of patterns.entries()) {
+                            layers[`flag#${index + 3}`] = { key: entity.key, layer: entity.layer, render: "no_outline", ...draw };
+                        }
+                    } catch (error) {
+                        log.warn(`Could not resolve banner patterns for ${key.toNamespacedString()}`, error);
+                    }
+                    model = { ...entity, layers };
+                }
                 const object = await this.scene.addEntity(model, { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);
                 created.push(object);
@@ -581,6 +597,8 @@ export interface BlockObjectOptions extends ModelObjectOptions {
     applyDefaultState: boolean;
     /** Properties applied before model creation, overriding defaults when applyDefaultState is enabled. */
     initialState?: BlockStateProperties;
+    /** Patterns of a placed banner in the form of the `banner_patterns` component, copied at construction. */
+    bannerPatterns?: { pattern: string | BannerPattern; color: DyeColor }[];
     /** Absolute block coordinates for repeatable variants, copied at construction. Omit for random previews. */
     variantPosition?: TripleArray;
     /** Saved biome ID used for automatic grass, foliage, and water colors. */
