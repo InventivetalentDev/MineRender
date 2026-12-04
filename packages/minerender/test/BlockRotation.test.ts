@@ -16,7 +16,7 @@ function deferred() {
 function fixture(t: ExecutionContext, beforeInit: () => Promise<void> = async () => {}) {
     const originals = { get: Models.getMerged, init: ModelObject.prototype.init };
     const meshes: Mesh[] = [];
-    Models.getMerged = async key => ({ key });
+    Models.getMerged = async key => ({ key, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: {} }] });
     ModelObject.prototype.init = async function () {
         await beforeInit();
         const geometry = new BoxGeometry(16, 16, 16);

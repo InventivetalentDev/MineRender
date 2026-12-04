@@ -20,7 +20,7 @@ import { BlockEntities, ResolvedBlockEntity } from "../../../assets/BlockEntitie
 import { Entities } from "../../../assets/Entities";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
 import { Biomes } from "../../../assets/Biomes";
-import type { TripleArray } from "../../Model";
+import type { ItemModel, Model, TripleArray } from "../../Model";
 import { logger } from "../../../util/log";
 
 const log = logger("BlockObject");
@@ -136,19 +136,20 @@ export class BlockObject extends SceneObject {
     }
 
     /**
-     * Draws the block through the dataset's block-entity index. Returns false, leaving nothing behind,
-     * when the block is not listed or one of its models cannot be loaded.
+     * Draws the block through the dataset's block-entity index. Returns undefined when the block is not listed,
+     * and false, leaving nothing behind, when its models are not drawn in a display pose or cannot be loaded.
      */
-    private async createBlockEntities(): Promise<boolean> {
+    private async createBlockEntities(): Promise<Maybe<boolean>> {
         const key = this.blockState.key;
-        if (!key || this.options.displayPosition) return false;
+        if (!key) return undefined;
         const generation = this._entityGeneration;
         const created: EntityObject[] = [];
         const placement = new Matrix4();
         let resolved: Maybe<ResolvedBlockEntity>;
         try {
             resolved = BlockEntities.resolve(await BlockEntities.getIndex(key.root), key.toNamespacedString(), this.state);
-            if (!resolved) return false;
+            if (!resolved) return undefined;
+            if (this.options.displayPosition) return false;
             BlockEntities.matrix(resolved, placement);
             for (const part of resolved.parts) {
                 const [namespace, path] = part.model.includes(":") ? part.model.split(":") : [key.namespace, part.model];
@@ -370,12 +371,18 @@ export class BlockObject extends SceneObject {
             this._isInstanced = true;
         } else {
          */
-        const hasEntities = await this.createBlockEntities();
+        const entitiesDrawn = await this.createBlockEntities();
         const variantsToCreate = await this.mapStateToVariant(this.state);
         this._variants = variantsToCreate;
         for (let blockStateVariant of variantsToCreate) {
-            // A block entity replaces only block models without geometry (a chest); a bell keeps its frame.
-            if (hasEntities && !await this.hasGeometry(blockStateVariant)) continue;
+            // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
+            // A block whose entity is missing keeps the model as a visible placeholder.
+            if (entitiesDrawn !== false) {
+                const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
+                // Item layers, composite parts and special renderers become geometry when the model is created.
+                const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
+                if (model ? !drawable : entitiesDrawn) continue;
+            }
             this._models.push(await this.createVariant(blockStateVariant));
         }
         await this.updateFluid(this._fluidSampler);
@@ -387,10 +394,11 @@ export class BlockObject extends SceneObject {
 
     }
 
-    private async hasGeometry(variant: BlockStateVariant): Promise<boolean> {
+    private async getModel(variant: BlockStateVariant): Promise<Maybe<Model>> {
+        // The model and its textures must come from the same asset root as the blockstate.
         const modelKey = AssetKey.parse("models", variant.model!);
         modelKey.root = this.blockState.key?.root;
-        return !!(await Models.getMerged(modelKey))?.elements?.length;
+        return Models.getMerged(modelKey);
     }
 
     protected getSingleVariant(variants: BlockStateVariant | BlockStateVariant[]): BlockStateVariant {
@@ -406,10 +414,7 @@ export class BlockObject extends SceneObject {
     protected async createVariant(variant: BlockStateVariant): Promise<ModelObject | InstanceReference<ModelObject>> {
         const rotation = BlockStateResolver.rotation(variant);
 
-        // The model and its textures must come from the same asset root as the blockstate.
-        const modelKey = AssetKey.parse("models", variant.model!);
-        modelKey.root = this.blockState.key?.root;
-        const model = await Models.getMerged(modelKey);
+        const model = await this.getModel(variant);
         const options: Partial<ModelObjectOptions> = {
             ...this.options,
             tints: model ? await BlockTints.get(this.blockState.key, this.state, model, this.options.tints,
