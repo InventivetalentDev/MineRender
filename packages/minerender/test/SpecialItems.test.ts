@@ -53,8 +53,8 @@ function patterns(t: ExecutionContext, assets: Record<string, unknown>) {
     return calls;
 }
 
-function fixture(t: ExecutionContext) {
-    const originals = { entity: Entities.getEntity, texture: ModelTextures.get, preload: ModelTextures.preload,
+function fixture(t: ExecutionContext, prepareModel?: (model: EntityModel) => void) {
+    const originals = { entity: Entities.getEntity, layerList: Entities.getLayerList, texture: ModelTextures.get, preload: ModelTextures.preload,
         meta: ModelTextures.getMeta, image: Materials.getImage, atlas: UVMapper.getAtlas };
     const material = new MeshBasicMaterial();
     const requests: { key: BasicAssetKey, texture?: BasicAssetKey, options?: EntityModelOptions }[] = [];
@@ -71,6 +71,7 @@ function fixture(t: ExecutionContext) {
     };
     ModelTextures.getMeta = async () => undefined;
     ModelTextures.preload = async key => Caching.textureAssetCache.get(key.serialize(), async () => ({ key } as TextureAsset));
+    Entities.getLayerList = async () => ["main"];
     installPreloadedTextureSource(t);
     Entities.getEntity = async (key, texture, options) => {
         requests.push({ key, texture, options });
@@ -111,7 +112,10 @@ function fixture(t: ExecutionContext) {
                 pose: { offset: [0, id === "copper_golem" ? 24 : 0, 0] as TripleArray, rotation: [0, 0, 0] as TripleArray } }
             : id.startsWith("bed_") ? part({ main: part({}, [0, 0, 0], [16, 16, 6]) })
             : part({ head: part({ jaw: part(), left_ear: part(), right_ear: part() }, [-4, -8, -4]) });
-        const model: EntityModel = { key, id, texture: texture as AssetKey | undefined, transform: [{ translate: [100, 200, 300] }], layer: { texture: [64, 64], root } };
+        const model: EntityModel = { key, id, texture: texture as AssetKey | undefined, layer: { texture: [64, 64], root } };
+        // Only banners and heads are placed by the dataset's transform.
+        if (id === "bed_head" || !/(banner|skull|head)$/.test(id)) model.transform = [{ translate: [100, 200, 300] }];
+        prepareModel?.(model);
         if (id.startsWith("decorated_pot_")) model.layer.texture = id.endsWith("base") ? [32, 32] : [16, 16];
         if (id === "trident" || id === "conduit") {
             model.layer.texture = id === "trident" ? [32, 32] : [32, 16];
@@ -129,6 +133,7 @@ function fixture(t: ExecutionContext) {
     t.teardown(() => {
         objects.forEach(object => object.dispose());
         Entities.getEntity = originals.entity;
+        Entities.getLayerList = originals.layerList;
         ModelTextures.get = originals.texture;
         ModelTextures.preload = originals.preload;
         ModelTextures.getMeta = originals.meta;
@@ -758,4 +763,37 @@ test.serial("special heads face forward and apply vanilla's static dragon and pi
     t.is(requests[3].key.path, "piglin_head");
     t.true(Math.abs(piglin.getGroupByName("left_ear")!.rotation.z + 0.7) < 1e-6);
     t.true(Math.abs(piglin.getGroupByName("right_ear")!.rotation.z - 0.7) < 1e-6);
+});
+
+test.serial("legacy chests and shulker boxes select only the item geometry", async t => {
+    const { requests } = fixture(t);
+    Entities.getLayerList = async key => key.path === "chest" ? ["main", "single"] : ["main", "shell"];
+    await SpecialItems.getParts({ type: "chest", texture: "normal" });
+    await SpecialItems.getParts({ type: "shulker_box", texture: "shulker" });
+    t.deepEqual(requests.map(request => request.options?.layer), ["single", "shell"]);
+});
+
+test.serial("banner and head previews apply versioned transforms and rotate a legacy sibling hat", async t => {
+    fixture(t, model => {
+        const legacy = (model.key as AssetKey).root?.endsWith("1.16.5");
+        model.transform = model.id === "standing_banner"
+            ? [{ translate: [8, legacy ? 8 : 0, 8] }, { scale: [0.6666667, -0.6666667, -0.6666667] }]
+            : [{ translate: [8, 0, 8] }, { scale: [-1, -1, 1] }];
+        if (legacy && model.id === "dragon_skull") model.transform.push({ translate: [0, -5.99, 0] }, { scale: [0.75, 0.75, 0.75] });
+        if (legacy && model.id === "player_head") {
+            const { children } = model.layer.root;
+            children.hat = children.head.children.hat;
+            delete children.head.children.hat;
+        }
+    });
+    for (const legacy of [true, false]) {
+        const root = `https://example.test/${legacy ? "1.16.5" : "1.21.11"}`;
+        const [banner] = await SpecialItems.getParts({ type: "banner", color: "red" }, root);
+        const [dragon] = await SpecialItems.getParts({ type: "head", kind: "dragon" }, root);
+        const [player] = await SpecialItems.getParts({ type: "player_head" }, root);
+        t.deepEqual(coordinates(new Vector3(3, 3, 3).applyMatrix4(banner.transform)), [10, legacy ? 6 : -2, 6]);
+        t.deepEqual(coordinates(new Vector3(4, 4, 4).applyMatrix4(dragon.transform)), legacy ? [5, 2.99, 11] : [4, -4, 12]);
+        t.deepEqual(coordinates(new Vector3(4, 4, 4).applyMatrix4(player.transform)), [4, -4, 12]);
+        t.deepEqual(player.rotations.hat, legacy ? [0, Math.PI, 0] : undefined);
+    }
 });

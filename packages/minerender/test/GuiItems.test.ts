@@ -542,7 +542,8 @@ test.serial("special GUI items include nested poses in local bounds and own only
     model.special = { type: "minecraft:chest", texture: "minecraft:normal" };
     model.display = {};
     const texture = AssetKey.parse("textures", "minecraft:entity/chest/normal");
-    const original = Entities.getEntity;
+    const original = Entities.getEntity, layerList = Entities.getLayerList;
+    Entities.getLayerList = async () => ["main"];
     Entities.getEntity = async key => ({
         key, texture, id: "chest", layer: { texture: [16, 16], root: {
             pose: { offset: [30, 0, 0], rotation: [0, 0, Math.PI / 2] }, cubes: [], children: {
@@ -551,7 +552,7 @@ test.serial("special GUI items include nested poses in local bounds and own only
             }
         } }
     });
-    t.teardown(() => { Entities.getEntity = original; });
+    t.teardown(() => { Entities.getEntity = original; Entities.getLayerList = layerList; });
     const shared = Materials.createEntityCanvasMaterial({ width: 16, height: 16 } as HTMLCanvasElement, "solid");
     Caching.materialCache.get(`entity:solid::${texture.serialize()}`, () => shared);
     const gui = new GuiObject([

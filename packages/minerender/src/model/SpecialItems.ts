@@ -7,7 +7,7 @@ import { ModelTextures } from "../assets/ModelTextures";
 import { CubeFace } from "../CubeFace";
 import { Materials } from "../Materials";
 import { PlayerHeadTextures } from "../skin/PlayerHeadTextures";
-import type { EntityLayer, EntityModel, EntityModelLayer } from "../entity/EntityModel";
+import type { EntityLayer, EntityModel, EntityModelLayer, EntityTransformOp } from "../entity/EntityModel";
 import type { SpecialItemRenderer, TripleArray } from "./Model";
 
 /** Entity geometry and placement for a special item preview. Named part rotations use radians. */
@@ -37,13 +37,21 @@ export class SpecialItems {
         // 26.1 moved these textures into directories.
         const movedTexture = (id: string, directory: string) => ModelTextures.findFirst([texture(id, ""), texture(id, directory)]);
         const load = async (id: string, textureKey: AssetKey | undefined, transform: Matrix4,
-                            rotations: Record<string, TripleArray> = {}, layers = ["main"]): Promise<SpecialItemPart> => {
+                            rotations: Record<string, TripleArray> = {}, layers = ["main"], preferredLayer?: string): Promise<SpecialItemPart> => {
             const key = new AssetKey("minecraft", id, undefined, undefined, "entity-models", ".json", root);
+            if (preferredLayer && (await Entities.getLayerList(key)).includes(preferredLayer)) layers = [preferredLayer];
             const model = await Entities.getEntity(key, textureKey, layers.length === 1 ? { layer: layers[0] } : {
                 layers, textures: textureKey ? Object.fromEntries(layers.map(name => [name, textureKey])) : undefined
             });
             if (!model) throw new Error(`Missing entity model minecraft:${id} for special item ${special.type}`);
             return { model, transform, rotations };
+        };
+        const loadHead = async (id: string, key?: AssetKey, rotations: Record<string, TripleArray> = {}) => {
+            const part = await load(id, key, new Matrix4().makeTranslation(8, 0, 8).multiply(new Matrix4().makeScale(-1, -1, 1)), rotations);
+            if (part.model.transform) part.transform = this.datasetTransform(part.model.transform);
+            rotations.head = [0, Math.PI, 0];
+            if (part.model.layer.root.children.hat) rotations.hat = rotations.head;
+            return part;
         };
         switch (special.type) {
             case "minecraft:decorated_pot":
@@ -76,8 +84,7 @@ export class SpecialItems {
             case "minecraft:player_head":
             case "player_head": {
                 const skin = await PlayerHeadTextures.get(components["minecraft:profile"], root);
-                const part = await load("player_head", skin.texture,
-                    new Matrix4().makeTranslation(8, 0, 8).multiply(new Matrix4().makeScale(-1, -1, 1)), { head: [0, Math.PI, 0] });
+                const part = await loadHead("player_head", skin.texture);
                 const main = { ...part.model, texture: skin.texture, render: "translucent" as const };
                 part.model = { ...main, layers: { main } };
                 part.material = skin.material;
@@ -126,6 +133,7 @@ export class SpecialItems {
                 const transform = banner ? new Matrix4().makeTranslation(8, 0, 8).multiply(new Matrix4().makeScale(2 / 3, -2 / 3, -2 / 3))
                     : new Matrix4().makeScale(1, -1, -1);
                 const part = await load(banner ? "standing_banner" : "shield", baseTexture, transform, {}, banner ? ["main", "flag"] : ["main"]);
+                if (banner && part.model.transform) part.transform = this.datasetTransform(part.model.transform);
                 const layers: Record<string, EntityLayer> = Object.fromEntries(Object.entries(part.model.layers ?? { main: part.model })
                     .map(([name, layer]) => [name, { ...layer, render: "solid" }]));
                 let overlay: EntityModelLayer;
@@ -164,7 +172,7 @@ export class SpecialItems {
                 const angle = -(special.openness ?? 0) * Math.PI / 2;
                 const chest = await load("chest", texture(special.texture, "chest"), new Matrix4(), {
                     lid: [angle, 0, 0], lock: [angle, 0, 0]
-                });
+                }, ["main"], "single");
                 chest.model = { ...chest.model, render: "solid", layers: undefined };
                 return [chest];
             }
@@ -184,7 +192,8 @@ export class SpecialItems {
                     .multiply(new Matrix4().makeRotationFromEuler(new Euler(...directions[orientation], "XYZ")))
                     .multiply(new Matrix4().makeScale(1, -1, -1))
                     .multiply(new Matrix4().makeTranslation(0, -16, 0));
-                const box = await load("shulker_box", texture(special.texture, "shulker"), transform, { lid: [0, openness * Math.PI * 1.5, 0] });
+                const box = await load("shulker_box", texture(special.texture, "shulker"), transform,
+                    { lid: [0, openness * Math.PI * 1.5, 0] }, ["main"], "shell");
                 box.positions = { lid: [0, 24 - openness * 8, 0] };
                 return [box];
             }
@@ -210,16 +219,27 @@ export class SpecialItems {
                 const id = Object.prototype.hasOwnProperty.call(models, special.kind) ? models[special.kind] : undefined;
                 if (!id) throw new Error(`Unsupported special item head kind ${special.kind}`);
                 const animation = (special.animation ?? 0) * Math.PI * 0.2;
-                const rotations: Record<string, TripleArray> = { head: [0, Math.PI, 0] };
+                const rotations: Record<string, TripleArray> = {};
                 if (special.kind === "dragon") rotations.jaw = [(Math.sin(animation) + 1) * 0.2, 0, 0];
                 if (special.kind === "piglin") {
                     rotations.left_ear = [0, 0, -(Math.cos(animation * 1.2) + 2.5) * 0.2];
                     rotations.right_ear = [0, 0, (Math.cos(animation) + 2.5) * 0.2];
                 }
-                return [await load(id, special.texture ? texture(special.texture, "") : undefined,
-                    new Matrix4().makeTranslation(8, 0, 8).multiply(new Matrix4().makeScale(-1, -1, 1)), rotations)];
+                return [await loadHead(id, special.texture ? texture(special.texture, "") : undefined, rotations)];
             }
         }
+    }
+
+    private static datasetTransform(ops: EntityTransformOp[]): Matrix4 {
+        const transform = new Matrix4();
+        const operation = new Matrix4();
+        for (const op of ops) {
+            if ("translate" in op) operation.makeTranslation(...op.translate);
+            else if ("scale" in op) operation.makeScale(...op.scale);
+            else operation.makeRotationFromEuler(new Euler(...op.rotate, "ZYX"));
+            transform.multiply(operation);
+        }
+        return transform;
     }
 
     /** An owned material with model-preview shading; its entity texture remains shared. */

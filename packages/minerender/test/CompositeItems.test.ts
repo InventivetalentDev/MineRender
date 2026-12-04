@@ -35,7 +35,7 @@ const meshes = (object: ModelObject | GuiObject): Mesh[] => {
 
 function fixture(t: ExecutionContext) {
     const original = { merged: Models.getMerged, atlas: UVMapper.getAtlas, image: Materials.getImage,
-        texture: ModelTextures.get, meta: ModelTextures.getMeta, preload: ModelTextures.preload, entity: Entities.getEntity };
+        texture: ModelTextures.get, meta: ModelTextures.getMeta, preload: ModelTextures.preload, entity: Entities.getEntity, layers: Entities.getLayerList };
     const scene = new MineRenderScene(), placeholder = new MeshBasicMaterial();
     const objects: ModelObject[] = [];
     const canvas = { width: 16, height: 16 };
@@ -75,6 +75,7 @@ function fixture(t: ExecutionContext) {
     ModelTextures.preload = async key => ({ key } as TextureAsset);
     installPreloadedTextureSource(t);
     ModelTextures.get = async () => ({ ...canvas, data: { canvas } } as unknown as ExtractableImageData);
+    Entities.getLayerList = async () => ["main"];
     Entities.getEntity = async key => ({ key, id: "chest", texture: entityTexture, layer: { texture: [16, 16], root: {
         pose: { offset: [0, 0, 0], rotation: [0, 0, 0] }, children: {},
         cubes: [{ origin: [0, 0, 0], size: [2, 2, 2], uv: [0, 0] }]
@@ -87,7 +88,7 @@ function fixture(t: ExecutionContext) {
         }
         Models.getMerged = original.merged; UVMapper.getAtlas = original.atlas;
         Materials.getImage = original.image; ModelTextures.get = original.texture;
-        ModelTextures.getMeta = original.meta; ModelTextures.preload = original.preload; Entities.getEntity = original.entity;
+        ModelTextures.getMeta = original.meta; ModelTextures.preload = original.preload; Entities.getEntity = original.entity; Entities.getLayerList = original.layers;
         frontAtlas.dispose(); sideAtlas.dispose(); placeholder.dispose(); sharedEntityMaterial.dispose();
         Caching.clear();
     });
