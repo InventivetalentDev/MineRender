@@ -7,8 +7,12 @@ import { COPLANAR_STEP } from "../../util/_internal/coplanarStep";
 const PLANE_TOLERANCE = 0.0005;
 /** Faces that overlap by less than this only touch along an edge. */
 const EDGE_TOLERANCE = 0.01;
-/** Faces never move farther than this, so only faces closer to each other can meet. */
+/** Faces never move farther than this. Faces farther apart than this are not compared. */
 const MAX_AMOUNT = 0.1;
+/** Smallest cosine between the normals of parallel faces. Leaves room for rounded right angles only. */
+const PARALLEL = 1 - 1e-9;
+/** Models with parts scaled down further than this are left alone: a small step would be large in the part's own units, and show once an animation scales it up. */
+const MIN_SCALE = 0.1;
 
 /** One side of a cube. Distances are in the layer's space, along the outward normal. */
 interface Face {
@@ -18,6 +22,8 @@ interface Face {
     front: [face: Face, room: number][];
     /** The same limits, seen from the faces in front. */
     behind: [face: Face, room: number][];
+    /** Faces that point at this one, and the space between them. */
+    opposite: [face: Face, gap: number][];
     /** The other side of a flat cube. It lies in the same plane, so it moves the opposite way. */
     reverse?: Face;
 }
@@ -26,41 +32,36 @@ interface Face {
 interface PosedCube {
     center: Vector3;
     directions: Vector3[];
-    normals: Vector3[];
     halfSizes: number[];
     /** No part of the cube is farther than this from the center. */
     radius: number;
-    /** Distance from the center to the faces. */
-    depths: number[];
-    /** How far a face moves along its normal per unit of cube growth. */
+    /** Size in the layer's space per unit of the part's own space. */
     scales: number[];
     /** The faces on the negative and positive side. */
     faces: [Face, Face][];
 }
 
 function poseCube(cube: EntityModelCube, matrix: Matrix4): PosedCube {
-    const directions = [new Vector3(), new Vector3(), new Vector3()];
-    matrix.extractBasis(directions[0], directions[1], directions[2]);
-    const lengths = directions.map(direction => direction.length());
+    const directions = [0, 1, 2].map(axis => new Vector3().setFromMatrixColumn(matrix, axis));
+    const scales = directions.map(direction => direction.length());
     directions.forEach(direction => direction.normalize());
-    const halfSizes = directions.map((_, axis) => (cube.size[axis] / 2 + (cube.grow?.[axis] ?? 0)) * lengths[axis]);
-    const normals = directions.map((direction, axis) => {
-        const normal = new Vector3().crossVectors(directions[(axis + 1) % 3], directions[(axis + 2) % 3]).normalize();
-        return normal.dot(direction) < 0 ? normal.negate() : normal;
-    });
-    const slants = directions.map((direction, axis) => direction.dot(normals[axis]));
+    const halfSizes = scales.map((scale, axis) => (cube.size[axis] / 2 + (cube.grow?.[axis] ?? 0)) * scale);
     return {
         center: new Vector3(...cube.origin.map((value, axis) => value + cube.size[axis] / 2) as TripleArray).applyMatrix4(matrix),
-        directions, normals, halfSizes,
+        directions, halfSizes, scales,
         radius: halfSizes.reduce((sum, halfSize) => sum + halfSize, 0),
-        depths: halfSizes.map((halfSize, axis) => halfSize * slants[axis]),
-        scales: lengths.map((length, axis) => length * slants[axis]),
         faces: halfSizes.map(halfSize => {
-            const faces: [Face, Face] = [{ amount: 0, front: [], behind: [] }, { amount: 0, front: [], behind: [] }];
-            if (halfSize <= 0) [faces[0].reverse, faces[1].reverse] = [faces[1], faces[0]];
+            const faces: [Face, Face] = [{ amount: 0, front: [], behind: [], opposite: [] }, { amount: 0, front: [], behind: [], opposite: [] }];
+            if (halfSize === 0) [faces[0].reverse, faces[1].reverse] = [faces[1], faces[0]];
             return faces;
         })
     };
+}
+
+/** Whether the cube is a box in the layer's space: not skewed, nearly collapsed or turned inside out by negative growth. */
+function isBox({ directions, scales, halfSizes }: PosedCube): boolean {
+    return directions.every((direction, axis) =>
+        scales[axis] >= MIN_SCALE && halfSizes[axis] >= 0 && Math.abs(direction.dot(directions[(axis + 1) % 3])) < 1e-6);
 }
 
 function isSameCube(a: PosedCube, b: PosedCube): boolean {
@@ -88,12 +89,12 @@ function forEachFacePair(a: PosedCube, b: PosedCube, callback: (a: Face, b: Face
     const offset = new Vector3().subVectors(b.center, a.center);
     if (offset.length() > a.radius + b.radius + MAX_AMOUNT) return;
     for (let axisA = 0; axisA < 3; axisA++) for (let axisB = 0; axisB < 3; axisB++) {
-        const facing = a.normals[axisA].dot(b.normals[axisB]);
-        if (Math.abs(facing) < 0.99999) continue;
-        const distance = a.normals[axisA].dot(offset);
+        const facing = a.directions[axisA].dot(b.directions[axisB]);
+        if (Math.abs(facing) < PARALLEL) continue;
+        const distance = a.directions[axisA].dot(offset);
         let overlap: number | undefined;
         for (const side of [0, 1]) for (const opposed of [false, true]) {
-            const gap = (side ? distance : -distance) + (opposed ? -b.depths[axisB] : b.depths[axisB]) - a.depths[axisA];
+            const gap = (side ? distance : -distance) + (opposed ? -b.halfSizes[axisB] : b.halfSizes[axisB]) - a.halfSizes[axisA];
             if (Math.abs(gap) >= MAX_AMOUNT) continue;
             overlap ??= getOverlap(a, axisA, b, axisB, offset);
             // The sides of stacked cubes touch along an edge, and overlap once the faces between them move.
@@ -119,6 +120,7 @@ function raise(target: Face, targetAmount: number, blocked?: Face): boolean {
     const move = (face: Face, amount: number): boolean => {
         if (amount <= face.amount + 1e-9) return true;
         if (face === blocked || amount >= MAX_AMOUNT) return false;
+        if (face.opposite.some(([other, gap]) => gap - other.amount - amount < PLANE_TOLERANCE)) return false;
         // A flat cube has one side to move to, and must not fall behind a face on its other side.
         if (face.reverse && (face.reverse.amount > 0 || face.reverse.behind.some(([back, room]) => back.amount - room > -amount))) return false;
         moved.push([face, face.amount]);
@@ -135,7 +137,7 @@ function raise(target: Face, targetAmount: number, blocked?: Face): boolean {
  * and jacket. Depth rounding would otherwise pick the visible face per pixel, which flickers as the camera moves. Later cubes
  * end up on top, as they do in vanilla's draw order. Faces that are already in front of others stay in front, and cubes in the
  * same place keep the same size, so details and overlays still cover their base. The baked pose decides which faces overlap.
- * The input is not modified.
+ * Models with cubes that the baked pose skews or nearly collapses are returned as they are. The input is not modified.
  */
 export function separateCoplanarCubes(layers: Record<string, EntityLayer>): Record<string, EntityLayer> {
     const cubes: PosedCube[] = [];
@@ -154,13 +156,20 @@ export function separateCoplanarCubes(layers: Record<string, EntityLayer>): Reco
         Object.values(part.children).forEach(child => pose(child, matrix));
     };
     for (const { layer } of Object.values(layers)) pose(layer.root, new Matrix4());
+    if (!cubes.every(isBox)) return layers;
 
     const narrow: [back: Face, front: Face, gap: number][] = [];
     const shared: [earlier: Face, later: Face, gap: number][] = [];
     const opposing: [earlier: Face, later: Face, gap: number][] = [];
     unique.forEach((later, index) => unique.slice(0, index).forEach(earlier => forEachFacePair(earlier, later, (a, b, gap, opposed) => {
         // Both sides of a flat cube are compared with faces that point the same way.
-        if (opposed) { if (!a.reverse && !b.reverse) opposing.push([a, b, gap]); return; }
+        if (opposed) {
+            if (a.reverse || b.reverse) return;
+            if (gap < PLANE_TOLERANCE) { opposing.push([a, b, gap]); return; }
+            a.opposite.push([b, gap]);
+            b.opposite.push([a, gap]);
+            return;
+        }
         if (Math.abs(gap) < PLANE_TOLERANCE) { shared.push([a, b, gap]); return; }
         const [back, front] = gap > 0 ? [a, b] : [b, a];
         limit(back, front, Math.max(Math.abs(gap) - COPLANAR_STEP, 0));

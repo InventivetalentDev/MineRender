@@ -417,6 +417,8 @@ test.serial("faces in front of others stay in front, whichever is drawn first", 
         };
         inFront({ neighbor, backing, detail: box([1, 1, 3.0015], [2, 2, 1]) }, COPLANAR_STEP, "neighbor", "backing", "detail");
         inFront({ detail: box([1, 1, 3.0015], [2, 2, 1]), neighbor, backing }, COPLANAR_STEP, "neighbor", "backing", "detail");
+        // Far enough away not to be widened, but close enough for the backing to pass it.
+        inFront({ detail: box([1, 1, 3.0025], [2, 2, 1]), neighbor, backing }, COPLANAR_STEP, "neighbor", "backing", "detail");
         inFront({ neighbor, backing, flat: box([1, 1, 4], [2, 2, 0]) }, COPLANAR_STEP, "neighbor", "backing", "flat");
         inFront({ neighbor, backing, flat: box([1, 1, 4.0015], [2, 2, 0]), cover: box([1, 1, 3.003], [2, 2, 1]) }, COPLANAR_STEP, "backing", "flat", "cover");
         // Vanilla sets some later cubes back by 0.001, such as the wolf's muzzle.
@@ -448,4 +450,51 @@ test.serial("layers that draw the same cube keep it the same size, also at anoth
         t.deepEqual(steps(object, "a", [0, 0, 0], [size, size, size], name), [0, 0, 0, 0, 0, 0]);
         t.deepEqual(steps(object, "b", [size / 2, 0, 0], [size, size, size], name), [0, 1, 1, 0, 1, 1].map(step => step * factor));
     }
+});
+
+test.serial("faces that cannot all move stay where they are", t => {
+    const create = fixture(t);
+    const neighbor = box([-2, 0, 0], [2.25, 4, 4]), backing = box([0, 0, 0], [4, 4, 4]);
+    const front = (object: EntityObject, name: string) => steps(object, name, [0, 0, 0], [4, 4, 4])[5];
+    // The space between the backing and a face that points at it, seen through a hole in the texture.
+    t.is(front(create(part({ children: { neighbor, backing, shell: box([1, 1, 4.001], [2, 2, 1]) } })), "backing"), 0);
+    // The flat cube would pass the box behind its other side.
+    const flat = box([1, 1, 4.0015], [2, 2, 0]);
+    const between = create(part({ children: { neighbor, backing, flat, behind: box([1, 1, 4.003], [2, 2, 1]) } }));
+    t.is(front(between, "backing"), 0);
+    t.deepEqual(steps(between, "flat", [1, 1, 4.0015], [2, 2, 0]), [0, 0, 0, 0, 0, 0]);
+    // Each later box would end up in front of the one before it, until one would move 0.1 units.
+    const offsets = Array.from({ length: 60 }, (_, index) => index * 0.01);
+    const stack = create(part({ children: Object.fromEntries(offsets.map(x => [`box${x}`, box([x, 0, 0], [4, 4, 4])])) }));
+    const amounts = offsets.map(x => steps(stack, `box${x}`, [x, 0, 0], [4, 4, 4])[5] * COPLANAR_STEP);
+    t.true(Math.max(...amounts) < 0.1);
+});
+
+test.serial("slightly tilted cubes are not treated as coplanar", t => {
+    const create = fixture(t);
+    const object = create(part({ children: { base: box([0, 0, 0], [4, 4, 4]), tilted: box([1, 1, 3], [2, 2, 1], { rotation: [0.0005, 0, 0] }) } }));
+    t.deepEqual(steps(object, "tilted", [1, 1, 3], [2, 2, 1]), [0, 0, 0, 0, 0, 0]);
+});
+
+test.serial("models with skewed, nearly collapsed or inside-out cubes keep their geometry", t => {
+    const create = fixture(t);
+    const overlapping = { a: box([0, 0, 0], [4, 4, 4]), b: box([2, 0, 0], [4, 4, 4]) };
+    const away = (options: Partial<EntityModelPart>) => part({ pose: { offset: [50, 0, 0], rotation: [0, 0, 0] }, ...options });
+    const moved = (extra: EntityModelPart) => steps(create(part({ children: { ...overlapping, extra } })), "b", [2, 0, 0], [4, 4, 4]).some(step => step !== 0);
+    t.true(moved(away({ cubes: [cube] })));
+    t.false(moved(away({ pose: { offset: [50, 0, 0], rotation: [0, 0, 0], scale: [3, 1, 1] }, children: { child: box([0, 0, 0], [1, 1, 1], { rotation: [0, 0.5, 0] }) } })));
+    for (const scale of [0, 0.001]) t.false(moved(away({ pose: { offset: [50, 0, 0], rotation: [0, 0, 0], scale: [1, 1, scale] }, cubes: [cube] })));
+    t.false(moved(away({ cubes: [{ ...cube, grow: [0, 0, -3] }] })));
+});
+
+test.serial("nested cubes keep one sort center when their faces move by different amounts", t => {
+    const create = fixture(t);
+    const object = create(part({ children: {
+        neighbor: box([-9, 0, -1], [2, 4, 2]), outer: box([-9, 0, -9], [18, 4, 18]), inner: box([-6, 0, -6], [12, 4, 12])
+    } }));
+    const spheres = ["outer", "inner"].map(name => object.getMeshByName(name)!.geometry.boundingSphere!);
+    t.notDeepEqual(steps(object, "outer", [-9, 0, -9], [18, 4, 18]), steps(object, "inner", [-6, 0, -6], [12, 4, 12]));
+    for (const { center } of spheres) t.deepEqual(center.toArray(), [0, 2, 0]);
+    const position = object.getMeshByName("outer")!.geometry.getAttribute("position");
+    for (let index = 0; index < position.count; index++) t.true(spheres[0].containsPoint(new Vector3().fromBufferAttribute(position, index)));
 });
