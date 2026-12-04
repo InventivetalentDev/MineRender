@@ -1,3 +1,4 @@
+import "../../playground/sectionWorker";
 import { MineRenderWorld, Renderer, Ticker } from "minerender";
 import { Color } from "three";
 

@@ -1,10 +1,16 @@
 import test from "ava";
+import { AssetKey } from "../src/assets/AssetKey";
+import { AssetLoader } from "../src/assets/AssetLoader";
+import { AssetSource } from "../src/assets/source/AssetSource";
 import { Models } from "../src/assets/Models";
+import { Caching } from "../src/cache/Caching";
 import type { PersistentCache } from "../src/cache/PersistentCache";
+import type { MinecraftAsset } from "../src/MinecraftAsset";
 import { ModelMerger } from "../src/model/ModelMerger";
-import type { Model } from "../src/model/Model";
+import type { ItemModel, Model, SpecialItemRenderer } from "../src/model/Model";
 import type { ModelElement } from "../src/model/ModelElement";
 import { RequestError, Requests } from "../src/request/Requests";
+import { installMineRenderDataFixtures } from "./helpers/minerender-data";
 
 const originalGetRaw = Models.getRaw;
 test.afterEach.always(() => { Models.getRaw = originalGetRaw; });
@@ -127,4 +133,57 @@ test.serial("left-hand fallback uses each raw model's right-hand pose before par
     const inherited = await ModelMerger.mergeWithParents({ parent: "test:item/base" });
     t.deepEqual(inherited.display!.thirdperson_lefthand, parent.display!.thirdperson_righthand);
     t.deepEqual([parent, child], originals);
+});
+
+test.serial("26.1 texture objects merge as texture names", async t => {
+    const glass = { sprite: "minecraft:block/glass", force_translucent: true };
+    const parent = { textures: { all: glass, particle: "#all" } } as unknown as Model;
+    const original = structuredClone(parent);
+    parents({ "minecraft:block/glass": parent });
+
+    t.deepEqual((await ModelMerger.mergeWithParents({ parent: "minecraft:block/glass" })).textures, { all: "minecraft:block/glass", particle: "#all" });
+    t.is((await ModelMerger.mergeWithParents({ parent: "minecraft:block/glass", textures: { all: "block/stone" } })).textures!.all, "block/stone");
+    t.deepEqual(parent, original);
+});
+
+test.serial("legacy item models use special renderers only when their parent chain ends at builtin/entity", async t => {
+    const defaults = AssetLoader["_SOURCES"], cache = Models["_persistentCache"];
+    t.teardown(installMineRenderDataFixtures());
+    t.teardown(() => { AssetLoader["_SOURCES"] = defaults; Models["_persistentCache"] = cache; Caching.clear(); });
+    Models["_persistentCache"] = { getOrLoad: async (key, loader) => loader(key) } as PersistentCache;
+    AssetLoader["_SOURCES"] = [];
+    class Source extends AssetSource {
+        constructor(private readonly models: Record<string, ItemModel>) { super(); }
+        async get<T extends MinecraftAsset>(key: AssetKey): Promise<T | undefined> {
+            return key.assetType === "models" ? this.models[key.getFullPath()] as T | undefined : undefined;
+        }
+    }
+    const renderers: Record<string, SpecialItemRenderer | undefined> = {
+        chest: { type: "chest", texture: "minecraft:normal" },
+        trapped_chest: { type: "chest", texture: "minecraft:trapped" },
+        ender_chest: { type: "chest", texture: "minecraft:ender" },
+        light_blue_bed: { type: "bed", texture: "minecraft:light_blue" },
+        red_banner: { type: "banner", color: "red" },
+        shulker_box: { type: "shulker_box", texture: "minecraft:shulker" },
+        purple_shulker_box: { type: "shulker_box", texture: "minecraft:shulker_purple" },
+        wither_skeleton_skull: { type: "head", kind: "wither_skeleton" },
+        dragon_head: { type: "head", kind: "dragon" },
+        player_head: { type: "player_head" }, shield: { type: "shield" },
+        conduit: { type: "conduit" }, decorated_pot: { type: "decorated_pot" }, trident: undefined
+    };
+    AssetLoader.addSource("legacy-fixture", new Source({
+        ...Object.fromEntries(Object.keys(renderers).map(id => [`item/${id}`, { parent: id === "chest" ? "builtin/entity" : "item/base" }])),
+        "item/base": { parent: "minecraft:builtin/entity" }
+    }));
+    const load = (id: string) => Models.getMerged(
+        new AssetKey("minecraft", id, "models", "item", "assets", ".json", "https://example.test/1.20.1")
+    ) as Promise<ItemModel>;
+    for (const [id, renderer] of Object.entries(renderers)) t.deepEqual((await load(id)).special, renderer, id);
+
+    const replacement = { parent: "builtin/generated", textures: { layer0: "item/pack_chest" } };
+    AssetLoader.addSource("pack-fixture", new Source({ "item/chest": replacement }));
+    Caching.clear();
+    const chest = await load("chest");
+    t.is(chest.special, undefined);
+    t.deepEqual(chest.textures, replacement.textures);
 });

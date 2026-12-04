@@ -14,7 +14,7 @@
     <aside class="playground-panel" id="playground-panel">
         <a href="../../">← All playgrounds</a>
         <h1>World streaming</h1>
-        <p id="status" class="playground-status" role="status">Loading sample terrain…</p>
+        <p id="status" class="playground-status" role="status">Loading sample world…</p>
         <button id="retry" type="button" hidden>Retry</button>
         <p class="control-note">Drag to orbit, right-drag to pan, and scroll to zoom. Nearby chunks load around the view center as you pan.</p>
         <fieldset>
@@ -24,20 +24,20 @@
         </fieldset>
         <fieldset id="source-controls">
             <legend>World source</legend>
-            <button id="sample" type="button">Use sample terrain</button>
+            <button id="sample" type="button">Use sample world</button>
             <label>World folder<input id="world-folder" type="file" webkitdirectory multiple></label>
             <label>Or choose region and chunk files<input id="region-files" type="file" accept=".mca,.mcc" multiple></label>
-            <label>Dimension<select id="dimension" disabled><option>Sample terrain</option></select></label>
-            <label class="control-checkbox"><span>Render saved mobs</span><input id="render-entities" type="checkbox"></label>
-            <label class="control-checkbox"><span>Saved lighting</span><input id="saved-lighting" type="checkbox"></label>
+            <label>Dimension<select id="dimension" disabled><option>Sample world</option></select></label>
+            <label class="control-checkbox"><span>Render saved mobs</span><input id="render-entities" type="checkbox" checked></label>
+            <label class="control-checkbox"><span>Saved lighting</span><input id="saved-lighting" type="checkbox" checked></label>
             <p class="control-note">Saved lighting shades terrain using the world’s stored light. Missing or invalid light data keeps preview brightness.</p>
-            <label class="control-checkbox"><span>Ambient occlusion</span><input id="ambient-occlusion" type="checkbox"></label>
+            <label class="control-checkbox"><span>Ambient occlusion</span><input id="ambient-occlusion" type="checkbox" checked></label>
             <p class="control-note">Darkens block corners near solid neighbors. Enabling it rebuilds loaded terrain and adds work when chunks or blocks change.</p>
             <label for="biome-blend-radius">Biome blend radius (blocks)</label>
-            <input id="biome-blend-radius" type="range" min="0" max="7" step="1" value="0" aria-describedby="biome-blend-note">
-            <output id="biome-blend-value" for="biome-blend-radius" aria-label="Blend radius in blocks">0</output>
+            <input id="biome-blend-radius" type="range" min="0" max="7" step="1" value="2" aria-describedby="biome-blend-note">
+            <output id="biome-blend-value" for="biome-blend-radius" aria-label="Blend radius in blocks">2</output>
             <p id="biome-blend-note" class="control-note">Smooths grass, foliage, and water colors across biome borders. Zero disables blending; larger radii add work when terrain changes.</p>
-            <p id="source-info" class="control-note">Procedural terrain with a plains/desert biome border and no world download.</p>
+            <p id="source-info" class="control-note">A generated landscape that repeats every 48 blocks, with saved light, mobs, and a plains/swamp biome border. Use the Fly camera to enter the cave in the hill.</p>
             <label>Minecraft asset version<input id="asset-version" value="1.21.11" spellcheck="false"></label>
             <button id="apply-version" type="button">Apply version</button>
             <p class="control-note">World files stay in your browser. Models and textures load from the asset CDN. For pre-1.13 numeric worlds, keep the default modern assets; otherwise, choose your world's version.</p>
