@@ -1,10 +1,11 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
 import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
-import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from "three";
+import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
 import { BlockEntities, BlockEntityIndex, BlockEntityPart } from "../src/assets/BlockEntities";
+import { BannerPatterns, DYE_COLORS } from "../src/assets/BannerPatterns";
 import { BlockStates } from "../src/assets/BlockStates";
 import { Entities } from "../src/assets/Entities";
 import { Models } from "../src/assets/Models";
@@ -14,13 +15,16 @@ import { HostedAssetSource } from "../src/assets/source/HostedAssetSource";
 import { AssetParser } from "../src/assets/source/parser/AssetParsers";
 import { Caching } from "../src/cache/Caching";
 import { EntityObject } from "../src/entity/scene/EntityObject";
+import { ImageLoader } from "../src/image/ImageLoader";
 import type { EntityModelPart } from "../src/entity/EntityModel";
 import type { InstanceReference } from "../src/instance/InstanceReference";
-import type { ItemModel } from "../src/model/Model";
+import type { ItemModel, TextureAsset } from "../src/model/Model";
 import type { MinecraftAsset } from "../src/MinecraftAsset";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
+import { EndPortalObject } from "../src/model/block/scene/EndPortalObject";
 import { ModelObject } from "../src/model/scene/ModelObject";
 import { MineRenderScene } from "../src/renderer/MineRenderScene";
+import { Ticker } from "../src/Ticker";
 import type { Maybe } from "../src/util";
 import { MineRenderWorld, MineRenderWorldOptions } from "../src/world/MineRenderWorld";
 
@@ -258,6 +262,124 @@ for (const sectionMeshing of [false, true]) {
     });
 }
 
+/** Serves the portal textures where Minecraft 26.1 keeps them. */
+function portalTextures(t: ExecutionContext) {
+    const originals = { getFirst: AssetLoader.getFirst, decode: ImageLoader.infoToCanvasData };
+    t.teardown(() => { AssetLoader.getFirst = originals.getFirst; ImageLoader.infoToCanvasData = originals.decode; });
+    const requested: string[] = [], decoded: string[] = [];
+    AssetLoader.getFirst = (async keys => {
+        requested.push(keys[0].getFullPath());
+        const key = keys.find(key => key.getFullPath() !== "entity/end_portal")!;
+        return { key, asset: { key } };
+    }) as typeof AssetLoader.getFirst;
+    ImageLoader.infoToCanvasData = async info => {
+        decoded.push((info as TextureAsset).key!.getFullPath());
+        return { width: 1, height: 1, data: { canvas: {} } } as unknown as Awaited<ReturnType<typeof originals.decode>>;
+    };
+    return { requested, decoded };
+}
+
+for (const sectionMeshing of [false, true]) {
+    test.serial(`end portals and gateways keep animated objects without an index entry (sectionMeshing=${sectionMeshing})`, async t => {
+        const { world, entities, models } = fixture(t, { sectionMeshing });
+        const { requested, decoded } = portalTextures(t);
+        await world.setBlockAt(0, 0, 0, { type: "minecraft:end_portal" });
+        await world.setBlockAt(1, 0, 0, { type: "minecraft:end_portal" });
+        await world.setBlockAt(0, 2, 0, { type: "minecraft:end_gateway" });
+        // The old path is asked for once, and each texture is decoded once for all portals.
+        t.deepEqual([requested.sort(), decoded.sort()], [["entity/end_portal", "environment/end_sky"], ["entity/end_portal/end_portal", "environment/end_sky"]]);
+        t.is(models.length, 0);
+        const bounds = entities().map(entity => new Box3().setFromObject(entity)).map(({ min, max }) => [min.toArray(), max.toArray()]);
+        t.deepEqual(bounds, [[[-8, -2, -8], [8, 4, 8]], [[8, -2, -8], [24, 4, 8]], [[-8, 24, -8], [8, 40, 8]]]);
+        const meshes = entities().map(entity => { let mesh!: Mesh; entity.iterateAllMeshes(child => { mesh = child; }); return mesh; });
+        // A portal draws its top and bottom; a gateway draws all six faces.
+        t.deepEqual(meshes.map(mesh => mesh.geometry.index!.count), [12, 12, 36]);
+        t.is(meshes[0].material, meshes[1].material);
+        t.not(meshes[0].material, meshes[2].material);
+        t.is(Ticker.tickers.size, 3);
+        await world.clear();
+        t.deepEqual([entities().length, Ticker.tickers.size], [0, 0]);
+    });
+}
+
+for (const sectionMeshing of [false, true]) {
+    test.serial(`an index entry replaces the end portal renderer (sectionMeshing=${sectionMeshing})`, async t => {
+        const { world, requests } = fixture(t, { sectionMeshing });
+        const { requested } = portalTextures(t);
+        BlockEntities.getIndex = async () => ({ "minecraft:end_portal": { parts: [{ model: "test:portal" }] } });
+        await world.setBlockAt(0, 0, 0, { type: "minecraft:end_portal" });
+        t.deepEqual([requests.map(request => request.model), requested], [["test:portal"], []]);
+    });
+}
+
+for (const type of ["minecraft:end_portal", "minecraft:bell"]) {
+    test.serial(`a block whose model fails to load leaves nothing in the scene (${type})`, async t => {
+        const { scene } = fixture(t);
+        portalTextures(t);
+        let attached = 0;
+        Models.getMerged = async () => {
+            attached = scene.children.length;
+            throw new Error("model unavailable");
+        };
+        const state = (await BlockStates.get(AssetKey.parse("blockstates", type)))!;
+        await t.throwsAsync(scene.addBlock(state), { message: "model unavailable" });
+        t.is(attached, 1);
+        t.deepEqual([scene.children.length, Ticker.tickers.size], [0, 0]);
+    });
+}
+
+test.serial("end portals animate only while attached and visible", async t => {
+    portalTextures(t);
+    const scene = new MineRenderScene();
+    const portal = new EndPortalObject("minecraft:end_portal");
+    scene.add(portal);
+    await portal.init();
+    const [tick] = [...Ticker.tickers.values()];
+    const redraws = () => { scene.dirty = false; tick(); return scene.dirty; };
+    t.true(redraws());
+    portal.visible = false;
+    t.false(redraws());
+    portal.visible = true;
+    t.true(redraws());
+    portal.dispose();
+
+    const pending = portal.init();
+    portal.dispose();
+    await pending;
+    t.deepEqual([portal.children.length, Ticker.tickers.size], [0, 0]);
+});
+
+test.serial("a cache clear while a portal loads does not keep the old textures", async t => {
+    portalTextures(t);
+    const decode = ImageLoader.infoToCanvasData;
+    let finish!: () => void;
+    const held = new Promise<void>(resolve => { finish = resolve; });
+    ImageLoader.infoToCanvasData = async info => { await held; return decode(info); };
+    const old = new EndPortalObject("minecraft:end_portal"), current = new EndPortalObject("minecraft:end_portal");
+    const pending = old.init();
+    await new Promise(resolve => setImmediate(resolve));
+    Caching.clear();
+    finish();
+    await pending;
+    await current.init();
+    t.not(old["portalMaterial"], current["portalMaterial"]);
+    old.dispose();
+    current.dispose();
+});
+
+test("end portal layers rotate, scale and drift as vanilla's shader matrices do", t => {
+    // Vanilla multiplies the row vector (x, y, 0, 1) by scale * rotate, then translate, then a half scale with a quarter offset.
+    for (const [layer, day] of [[1, 0], [7, 0.3], [16, 0.99]]) {
+        const [x, y] = [0.2, 0.7], angle = (layer * layer * 4321 + layer * 9) * 2 * Math.PI / 180, scale = (4.5 - layer / 4) * 2;
+        const expected = [
+            ((x * Math.cos(angle) - y * Math.sin(angle)) * scale + 17 / layer) * 0.5 + 0.25,
+            ((x * Math.sin(angle) + y * Math.cos(angle)) * scale + (2 + layer / 1.5) * (day * 1.5)) * 0.5 + 0.25
+        ];
+        const actual = new Vector3(x, y, 1).applyMatrix3(EndPortalObject.layerMatrix(layer, day)).toArray();
+        for (const index of [0, 1]) t.true(Math.abs(actual[index] - expected[index]) < 1e-9);
+    }
+});
+
 for (const [name, model] of Object.entries<ItemModel>({
     "item layers": { textures: { layer0: "minecraft:item/apple" } },
     "composite parts": { parts: [{ elements: [] }] },
@@ -330,6 +452,87 @@ test.serial("a listed block has a renderer only in states that draw a part", asy
     // An omitted property takes its default, as it does when the block is drawn.
     BlockStates.getDefaultState = async () => ({ has_book: { default: "true", options: ["true", "false"] } }) as unknown as Awaited<ReturnType<typeof BlockStates.getDefaultState>>;
     t.true(await hasRenderer("minecraft:lectern"));
+});
+
+test("banner NBT preserves valid pattern order and skips malformed entries and pre-1.13 colors", t => {
+    const string = (value: string) => ({ type: "string", value });
+    const int = (value: number) => ({ type: "int", value });
+    const compound = (value: unknown) => ({ type: "compound", value });
+    const list = (...value: unknown[]) => ({ type: "list", value: { type: "compound", value } });
+    const blue = string("blue"), red = string("red");
+    const inline = { asset_id: "pack:stripe", translation_key: "pattern.stripe" };
+    t.deepEqual(BannerPatterns.fromNBT(compound({ patterns: list(
+        { pattern: string("minecraft:creeper"), color: blue },
+        { pattern: string("bad id"), color: red },
+        { pattern: string("minecraft:cross"), color: string("unknown") },
+        { pattern: compound({ asset_id: string(inline.asset_id) }), color: blue },
+        { pattern: compound({ asset_id: string(inline.asset_id), translation_key: string(inline.translation_key) }), color: red }
+    ) })), [{ pattern: "minecraft:creeper", color: "blue" }, { pattern: inline, color: "red" }]);
+    const Patterns = list(
+        { Pattern: string("cre"), Color: int(14) },
+        { Pattern: string("toString"), Color: int(0) },
+        { Pattern: string("cr"), Color: int(16) },
+        null,
+        { Pattern: string("bs"), Color: int(0) }
+    );
+    t.deepEqual(BannerPatterns.fromNBT(compound({ Patterns })), [
+        { pattern: "minecraft:creeper", color: "red" }, { pattern: "minecraft:stripe_bottom", color: "white" }
+    ]);
+    t.is(BannerPatterns.fromNBT(compound({ Patterns, Base: int(0) })), undefined);
+    t.is(BannerPatterns.fromNBT(compound({ Patterns: list(null) })), undefined);
+});
+
+test.serial("missing registries use stock textures only for known vanilla patterns", async t => {
+    AssetLoader["_SOURCES"] = [];
+    const root = "https://example.test/1.20.4";
+    const [draw] = await BannerPatterns.getLayers([{ pattern: "minecraft:stripe_bottom", color: "red" }], "banner", root);
+    t.is(draw.texture.serialize(), new AssetKey("minecraft", "banner/stripe_bottom", "textures", "entity", "assets", ".png", root).serialize());
+    t.is(draw.color, DYE_COLORS.red);
+    for (const pattern of ["pack:stripe_bottom", "minecraft:unknown"]) {
+        await t.throwsAsync(BannerPatterns.getLayers([{ pattern, color: "red" }], "banner", root),
+            { message: `Missing banner pattern ${pattern}` });
+    }
+});
+
+test.serial("placed banners draw ordered patterns above the block's dye color", async t => {
+    const { scene, entities } = fixture(t);
+    const parts = [{ model: "minecraft:wall_banner" }, { model: "minecraft:wall_banner", layer: "flag" }];
+    BlockEntities.getIndex = async () => ({ "minecraft:light_blue_wall_banner": { parts }, "minecraft:ominous_banner": { parts } });
+    const key = AssetKey.parse("blockstates", "minecraft:light_blue_wall_banner");
+    key.root = "https://example.test/1.21.11";
+    const state = (await BlockStates.get(key))!;
+    const pattern = { asset_id: "stripe_bottom", translation_key: "pattern.stripe" };
+    const banner = await scene.addBlock(state, { bannerPatterns: [
+        { pattern, color: "red" }, { pattern: { asset_id: "cross", translation_key: "pattern.cross" }, color: "black" }
+    ] }) as BlockObject;
+    pattern.asset_id = "skull";
+    t.deepEqual(banner.options.bannerPatterns?.[0].pattern, { ...pattern, asset_id: "stripe_bottom" });
+    const [main, flag] = banner.blockEntities.map(entity => entity.entity);
+    t.is(main.layers, undefined);
+    t.deepEqual(Object.keys(flag.layers!), ["flag", "flag#2", "flag#3", "flag#4"]);
+    t.deepEqual([flag.layers!["flag#3"], flag.layers!["flag#4"]].map(draw => [draw.texture?.path, draw.color, draw.render]), [
+        ["banner/stripe_bottom", DYE_COLORS.red, "no_outline"], ["banner/cross", DYE_COLORS.black, "no_outline"]
+    ]);
+    const { texture, color, render, layer } = flag.layers!["flag#2"];
+    t.deepEqual([color, render], [DYE_COLORS.light_blue, "no_outline"]);
+    t.is(layer, flag.layers!.flag.layer);
+    t.is(texture!.serialize(), new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", key.root).serialize());
+    const object = banner.blockEntities[1];
+    object.playAnimation({ layer: "flag", length: 1, loop: true, bones: { root: { rotation: [{ time: 0, value: [0.5, 0, 0], interpolation: "linear" }] } } });
+    t.deepEqual(["flag", "flag#2", "flag#3", "flag#4"].map(name => object.getGroupByName("root", name)!.rotation.x), [0.5, 0.5, 0.5, 0.5]);
+    banner.dispose();
+
+    AssetLoader["_SOURCES"] = [];
+    const warnings: unknown[] = [];
+    console.warn = (...args) => { warnings.push(args); };
+    const plain = await scene.addBlock(state, { bannerPatterns: [{ pattern: "pack:missing", color: "blue" }] }) as BlockObject;
+    t.deepEqual(Object.keys(plain.blockEntities[1].entity.layers!), ["flag", "flag#2"]);
+    t.is(warnings.length, 1);
+    plain.dispose();
+
+    // A name that is not a dye keeps the plain flag.
+    await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:ominous_banner")))!);
+    t.deepEqual(entities().map(entity => entity.entity.layers), [undefined, undefined]);
 });
 
 test.serial("each block-entity part is placed while the next part is still loading", async t => {

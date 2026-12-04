@@ -16,8 +16,10 @@ import { ModelCulling } from "../../ModelCulling";
 import { BlockStateResolver } from "../BlockStateResolver";
 import { buildFluidBackQuads, FluidFaces, FluidKind, FluidRules, FluidSampler, resolveBlockFluidState } from "../../fluid/FluidGeometry";
 import { MineRenderData } from "../../../assets/MineRenderData";
+import { BannerPatterns, type BannerPattern, type DyeColor } from "../../../assets/BannerPatterns";
 import { BlockEntities, ResolvedBlockEntity } from "../../../assets/BlockEntities";
 import { Entities } from "../../../assets/Entities";
+import type { EntityModel } from "../../../entity/EntityModel";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
 import { Biomes } from "../../../assets/Biomes";
 import type { ItemModel, Model, TripleArray } from "../../Model";
@@ -60,6 +62,7 @@ export class BlockObject extends SceneObject {
     constructor(readonly blockState: BlockState, options?: Partial<BlockObjectOptions>) {
         super(options);
         this.options = merge({}, BlockObject.DEFAULT_OPTIONS, options ?? {});
+        if (options?.bannerPatterns !== undefined) this.options.bannerPatterns = structuredClone(options.bannerPatterns);
         this.variantPosition = options?.variantPosition ? [...options.variantPosition] : undefined;
         this.biomePosition = options?.biomePosition ? [...options.biomePosition] : undefined;
         //TODO
@@ -145,13 +148,23 @@ export class BlockObject extends SceneObject {
         const generation = this._entityGeneration;
         const created: EntityObject[] = [];
         const placement = new Matrix4();
+        const id = key.toNamespacedString();
         let resolved: Maybe<ResolvedBlockEntity>;
         try {
-            resolved = BlockEntities.resolve(await BlockEntities.getIndex(key.root), key.toNamespacedString(), this.state);
-            if (!resolved) return undefined;
+            const index = await BlockEntities.getIndex(key.root);
+            const endPortal = BlockEntities.isEndPortal(index, id);
+            resolved = BlockEntities.resolve(index, id, this.state);
+            if (!resolved && !endPortal) return undefined;
             if (this.options.displayPosition) return false;
-            BlockEntities.matrix(resolved, placement);
-            for (const part of resolved.parts) {
+            if (endPortal) {
+                const { EndPortalObject } = await import("./EndPortalObject");
+                const object = new EndPortalObject(id, key.root, { wireframe: this.options.wireframe });
+                await this.scene.addSceneObject(object.entity, () => object);
+                this.placeEntity(object, placement);
+                created.push(object);
+            }
+            if (resolved) BlockEntities.matrix(resolved, placement);
+            for (const part of resolved?.parts ?? []) {
                 const [namespace, path] = part.model.includes(":") ? part.model.split(":") : [key.namespace, part.model];
                 let texture = part.textureLocation === undefined ? undefined
                     : AssetKey.parse("textures", part.textureLocation.replace(/^([^:]+:)?textures\//, "$1"));
@@ -163,12 +176,31 @@ export class BlockObject extends SceneObject {
                 const modelKey = new AssetKey(namespace, path, undefined, undefined, "entity-models", ".json", key.root);
                 const entity = await Entities.getEntity(modelKey, texture, { layer: part.layer });
                 if (!entity) throw new MineRenderError(`Missing entity model ${part.model}`);
-                const object = await this.scene.addEntity(BlockEntities.applyPart(entity, part), { wireframe: this.options.wireframe }) as EntityObject;
+                const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
+                const posed = BlockEntities.applyPart(entity, part);
+                let model = posed;
+                if (cloth) {
+                    // Further draws of the same layer are numbered, so that flag animations move them too.
+                    const layers: NonNullable<EntityModel["layers"]> = {
+                        ...posed.layers ?? { flag: posed },
+                        "flag#2": { key: entity.key, layer: posed.layer, render: "no_outline", ...cloth }
+                    };
+                    try {
+                        const patterns = await BannerPatterns.getLayers(this.options.bannerPatterns, "banner", key.root);
+                        for (const [index, draw] of patterns.entries()) {
+                            layers[`flag#${index + 3}`] = { key: entity.key, layer: posed.layer, render: "no_outline", ...draw };
+                        }
+                    } catch (error) {
+                        log.warn(`Could not resolve banner patterns for ${key.toNamespacedString()}`, error);
+                    }
+                    model = { ...posed, layers };
+                }
+                const object = await this.scene.addEntity(model, { wireframe: this.options.wireframe }) as EntityObject;
                 this.placeEntity(object, placement);
                 created.push(object);
             }
         } catch (error) {
-            log.warn(`Could not draw block entity ${key.toNamespacedString()}, using its block model`, error);
+            log.warn(`Could not draw block entity ${id}, using its block model`, error);
             this.removeEntities(created);
             return false;
         }
@@ -372,22 +404,29 @@ export class BlockObject extends SceneObject {
             this._isInstanced = true;
         } else {
          */
-        const entitiesDrawn = await this.createBlockEntities();
-        const variantsToCreate = await this.mapStateToVariant(this.state);
-        this._variants = variantsToCreate;
-        for (let blockStateVariant of variantsToCreate) {
-            // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
-            // A block whose entity is missing keeps the model as a visible placeholder.
-            if (entitiesDrawn !== false) {
-                const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
-                // Item layers, composite parts and special renderers become geometry when the model is created.
-                const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
-                if (model ? !drawable : entitiesDrawn) continue;
+        const generation = this._entityGeneration;
+        try {
+            const entitiesDrawn = await this.createBlockEntities();
+            const variantsToCreate = await this.mapStateToVariant(this.state);
+            this._variants = variantsToCreate;
+            for (let blockStateVariant of variantsToCreate) {
+                // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
+                // A block whose entity is missing keeps the model as a visible placeholder.
+                if (entitiesDrawn !== false) {
+                    const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
+                    // Item layers, composite parts and special renderers become geometry when the model is created.
+                    const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
+                    if (model ? !drawable : entitiesDrawn) continue;
+                }
+                this._models.push(await this.createVariant(blockStateVariant));
             }
-            this._models.push(await this.createVariant(blockStateVariant));
+            await this.updateFluid(this._fluidSampler);
+            this.setVisible(this.visible);
+        } catch (error) {
+            // Nobody else can remove what this attempt added to the scene. A newer attempt owns its own models.
+            if (generation === this._entityGeneration) this.clearModels();
+            throw error;
         }
-        await this.updateFluid(this._fluidSampler);
-        this.setVisible(this.visible);
         /*
     }
 
@@ -577,6 +616,8 @@ export interface BlockObjectOptions extends ModelObjectOptions {
     applyDefaultState: boolean;
     /** Properties applied before model creation, overriding defaults when applyDefaultState is enabled. */
     initialState?: BlockStateProperties;
+    /** Patterns of a placed banner in the form of the `banner_patterns` component, copied at construction. */
+    bannerPatterns?: { pattern: string | BannerPattern; color: DyeColor }[];
     /** Absolute block coordinates for repeatable variants, copied at construction. Omit for random previews. */
     variantPosition?: TripleArray;
     /** Saved biome ID used for automatic grass, foliage, and water colors. */

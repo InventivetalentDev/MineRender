@@ -528,6 +528,29 @@ for (const parsed of [false, true]) test.serial(`block objects initialize concur
     }
 });
 
+test.serial("structure and parsed chunk placement keep banner patterns per cell", async t => {
+    const { world } = fixture(t);
+    const getIndex = BlockEntities.getIndex;
+    BlockEntities.getIndex = async () => ({});
+    t.teardown(() => { BlockEntities.getIndex = getIndex; });
+    const blocks = ["cross", "creeper"].map((pattern, x) => ({
+        type: "minecraft:white_banner", position: [x, 0, 0] as TripleArray,
+        nbt: { type: "compound", value: { patterns: { type: "list", value: { type: "compound", value: [
+            { pattern: { type: "string", value: `minecraft:${pattern}` }, color: { type: "string", value: "black" } }
+        ] } } } }
+    }));
+    const stone = { ...blocks[0], type: "minecraft:stone", position: [2, 0, 0] as TripleArray };
+    const data = new ChunkData();
+    for (const value of [...blocks, stone]) data.set(value.position[0], value);
+    await world.placeMultiBlock({ size: [3, 1, 1], blocks: [...blocks, stone] });
+    for (const parsed of [false, true]) {
+        if (parsed) await world.placeChunk({ x: 0, z: 0, sections: [{ y: 0, data }] });
+        t.deepEqual([0, 1, 2].map(x => (world.getBlockAt(x, 0, 0)!.object as BlockObject).options.bannerPatterns), [
+            [{ pattern: "minecraft:cross", color: "black" }], [{ pattern: "minecraft:creeper", color: "black" }], undefined
+        ]);
+    }
+});
+
 test.serial("structure placement creates only the last block object at a repeated index", async t => {
     const { world } = fixture(t);
     const init = BlockObject.prototype.init, created: string[] = [];
