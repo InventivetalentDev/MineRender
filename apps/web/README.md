@@ -28,7 +28,7 @@ These paths are relative to the development server root:
 | `demo/entity/` | Dataset passes or manual layers, states, tints, texture overrides, keyframe animations |
 | `demo/gui/` | Chest, recipe, boss bar, book, and tooltip layouts, custom texture/item/text layers, layer JSON |
 | `demo/structure/` | Built-in structures, local `.nbt`/`.schematic`/`.schem`/`.litematic`/`.mca` files, random block workloads, section meshing, block edits |
-| `demo/world/` | Local Java world folders and region files, dimension selection, view-center chunk streaming, sample terrain |
+| `demo/world/` | Local Java world folders and region files, dimension selection, view-center chunk streaming, and a generated sample world with light, mobs, and biomes |
 | `demo/custom_model/` | Java model JSON editor |
 | `demo/gallery/` | `ImageRenderer` pictures of items, blocks, entities, and default players, rendered as they scroll into view, with tooltips and links to the playgrounds |
 | `demo/exports/` | Image, video, and 3D export of a small instanced scene |

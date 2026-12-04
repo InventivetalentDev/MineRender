@@ -1,4 +1,5 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { Box3, ClampToEdgeWrapping, Color, CustomBlending, EqualDepth, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, OneFactor, Raycaster, RepeatWrapping, ShaderMaterial, SrcColorFactor, Vector3, ZeroFactor } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
@@ -28,7 +29,7 @@ import { Axis } from "../src/Axis";
 
 function fixture(t: ExecutionContext) {
     const originals = { merged: Models.getMerged, atlas: UVMapper.getAtlas, image: Materials.getImage,
-        texture: ModelTextures.get, meta: ModelTextures.getMeta, shaded: Materials.createShadedCanvasMaterial };
+        texture: ModelTextures.get, meta: ModelTextures.getMeta, preload: ModelTextures.preload, shaded: Materials.createShadedCanvasMaterial };
     const scene = new MineRenderScene(), placeholder = new MeshBasicMaterial();
     const requests: AssetKey[] = [];
     let imageDisposals = 0;
@@ -46,6 +47,8 @@ function fixture(t: ExecutionContext) {
     const sideAtlas = new TextureAtlas(side, image, atlas.sizes, atlas.positions, false, {}, false);
     Caching.clear();
     ModelTextures.getMeta = async () => undefined;
+    ModelTextures.preload = async key => ({ key } as TextureAsset);
+    installPreloadedTextureSource(t);
     Models.getMerged = async key => { requests.push(key); return key.path === "missing" ? undefined : key.path === "side" ? side : model; };
     UVMapper.getAtlas = async value => value === side ? sideAtlas : atlas;
     Materials.getImage = () => placeholder;
@@ -57,7 +60,7 @@ function fixture(t: ExecutionContext) {
         for (const object of [...scene.children]) { (object as GuiObject).dispose(); object.removeFromParent(); }
         Models.getMerged = originals.merged; UVMapper.getAtlas = originals.atlas;
         Materials.getImage = originals.image; ModelTextures.get = originals.texture;
-        ModelTextures.getMeta = originals.meta;
+        ModelTextures.getMeta = originals.meta; ModelTextures.preload = originals.preload;
         Materials.createShadedCanvasMaterial = originals.shaded;
         atlas.dispose(); sideAtlas.dispose(); placeholder.dispose(); Caching.clear();
     });
@@ -539,7 +542,8 @@ test.serial("special GUI items include nested poses in local bounds and own only
     model.special = { type: "minecraft:chest", texture: "minecraft:normal" };
     model.display = {};
     const texture = AssetKey.parse("textures", "minecraft:entity/chest/normal");
-    const original = Entities.getEntity;
+    const original = Entities.getEntity, layerList = Entities.getLayerList;
+    Entities.getLayerList = async () => ["main"];
     Entities.getEntity = async key => ({
         key, texture, id: "chest", layer: { texture: [16, 16], root: {
             pose: { offset: [30, 0, 0], rotation: [0, 0, Math.PI / 2] }, cubes: [], children: {
@@ -548,7 +552,7 @@ test.serial("special GUI items include nested poses in local bounds and own only
             }
         } }
     });
-    t.teardown(() => { Entities.getEntity = original; });
+    t.teardown(() => { Entities.getEntity = original; Entities.getLayerList = layerList; });
     const shared = Materials.createEntityCanvasMaterial({ width: 16, height: 16 } as HTMLCanvasElement, "solid");
     Caching.materialCache.get(`entity:solid::${texture.serialize()}`, () => shared);
     const gui = new GuiObject([

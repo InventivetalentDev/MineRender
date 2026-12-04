@@ -1,3 +1,4 @@
+import { installPreloadedTextureSource } from "./helpers/texture-sources";
 import test, { ExecutionContext } from "ava";
 import { DataTexture, DoubleSide, MeshBasicMaterial, NearestFilter, SRGBColorSpace } from "three";
 import { Caching } from "../src/cache/Caching";
@@ -171,6 +172,7 @@ function profiles(t: ExecutionContext) {
     const resources: AssetKey[] = [];
     const lookups: string[] = [];
     ModelTextures.preload = async key => { resources.push(key); return { key } as TextureAsset; };
+    installPreloadedTextureSource(t);
     Skins.fromUsername = async name => { lookups.push(name); return undefined; };
     Skins.fromUuid = async uuid => { lookups.push(uuid); return `https://textures.minecraft.net/texture/${uuid}`; };
     t.teardown(() => { ModelTextures.preload = original.preload; Skins.fromUsername = original.name; Skins.fromUuid = original.skin; });
@@ -200,6 +202,23 @@ test.serial("player-head profiles preserve vanilla default UUID selection and re
     for (const profile of [null, 5, { id: "00000000-0000-0000-0000-000000000000" }, { id: [0, 0, 0, 2147483648] }, { name: "with space" }, { properties: [{ name: "textures", value: 3 }] }]) {
         await t.throwsAsync(PlayerHeadTextures.get(profile), { message: /[Pp]layer profile/ });
     }
+});
+
+test.serial("player heads use legacy Steve and Alex textures when modern defaults are missing", async t => {
+    const { resources } = profiles(t);
+    const root = "https://assets.example/1.16.5";
+    ModelTextures.preload = async key => {
+        resources.push(key);
+        if (["entity/steve", "entity/alex"].includes(key.getFullPath())) return { key } as TextureAsset;
+    };
+    t.is((await PlayerHeadTextures.get(undefined, root)).texture.getFullPath(), "entity/steve");
+    t.is((await PlayerHeadTextures.get({ name: "Static", id: [0, 0, 1, 3] }, root)).texture.getFullPath(), "entity/steve");
+    t.is((await PlayerHeadTextures.get({ name: "Static", id: [-1, 0, 0, 0] }, root)).texture.getFullPath(), "entity/alex");
+    t.true(resources.every(key => key.root === root && key.extension === ".png"));
+
+    Caching.clear();
+    ModelTextures.preload = async () => undefined;
+    await t.throwsAsync(PlayerHeadTextures.get(undefined, root), { message: "Missing player-head texture minecraft:entity/player/slim/steve" });
 });
 
 test.serial("resolved profile skins prepare the hat once, retain shared ownership, and reject untrusted texture payloads", async t => {
