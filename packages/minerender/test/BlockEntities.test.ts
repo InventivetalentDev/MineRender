@@ -1,6 +1,6 @@
 import { installMineRenderDataFixtures } from "./helpers/minerender-data";
 import test, { ExecutionContext } from "ava";
-import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Vector3 } from "three";
+import { Box3, BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { AssetKey } from "../src/assets/AssetKey";
 import { AssetLoader } from "../src/assets/AssetLoader";
 import { BlockEntities, BlockEntityIndex } from "../src/assets/BlockEntities";
@@ -17,8 +17,10 @@ import type { EntityModelPart } from "../src/entity/EntityModel";
 import type { InstanceReference } from "../src/instance/InstanceReference";
 import type { MinecraftAsset } from "../src/MinecraftAsset";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
+import { EndPortalObject } from "../src/model/block/scene/EndPortalObject";
 import { ModelObject } from "../src/model/scene/ModelObject";
 import { MineRenderScene } from "../src/renderer/MineRenderScene";
+import { Ticker } from "../src/Ticker";
 import type { Maybe } from "../src/util";
 import { MineRenderWorld, MineRenderWorldOptions } from "../src/world/MineRenderWorld";
 
@@ -255,6 +257,49 @@ for (const sectionMeshing of [false, true]) {
         t.is(await world.setBlockAt(0, 0, 0, undefined), undefined);
     });
 }
+
+for (const sectionMeshing of [false, true]) {
+    test.serial(`end portals and gateways keep animated objects without an index entry (sectionMeshing=${sectionMeshing})`, async t => {
+        const { world, entities, models } = fixture(t, { sectionMeshing });
+        const get = ModelTextures.get;
+        t.teardown(() => { ModelTextures.get = get; });
+        const loaded: string[] = [];
+        ModelTextures.get = async key => {
+            loaded.push(key.getFullPath());
+            // The portal texture sits where Minecraft 26.1 keeps it.
+            return key.getFullPath() === "entity/end_portal" ? undefined
+                : { width: 1, height: 1, data: { canvas: {} } } as unknown as Awaited<ReturnType<typeof get>>;
+        };
+        await world.setBlockAt(0, 0, 0, { type: "minecraft:end_portal" });
+        await world.setBlockAt(1, 0, 0, { type: "minecraft:end_portal" });
+        await world.setBlockAt(0, 2, 0, { type: "minecraft:end_gateway" });
+        t.true(loaded.includes("entity/end_portal/end_portal"));
+        t.is(models.length, 0);
+        const bounds = entities().map(entity => new Box3().setFromObject(entity)).map(({ min, max }) => [min.toArray(), max.toArray()]);
+        t.deepEqual(bounds, [[[-8, -2, -8], [8, 4, 8]], [[8, -2, -8], [24, 4, 8]], [[-8, 24, -8], [8, 40, 8]]]);
+        const meshes = entities().map(entity => { let mesh!: Mesh; entity.iterateAllMeshes(child => { mesh = child; }); return mesh; });
+        // A portal draws its top and bottom; a gateway draws all six faces.
+        t.deepEqual(meshes.map(mesh => mesh.geometry.index!.count), [12, 12, 36]);
+        t.is(meshes[0].material, meshes[1].material);
+        t.not(meshes[0].material, meshes[2].material);
+        t.is(Ticker.tickers.size, 3);
+        await world.clear();
+        t.deepEqual([entities().length, Ticker.tickers.size], [0, 0]);
+    });
+}
+
+test("end portal layers rotate, scale and drift as vanilla's shader matrices do", t => {
+    // Vanilla multiplies the row vector (x, y, 0, 1) by scale * rotate, then translate, then a half scale with a quarter offset.
+    for (const [layer, day] of [[1, 0], [7, 0.3], [16, 0.99]]) {
+        const [x, y] = [0.2, 0.7], angle = (layer * layer * 4321 + layer * 9) * 2 * Math.PI / 180, scale = (4.5 - layer / 4) * 2;
+        const expected = [
+            ((x * Math.cos(angle) - y * Math.sin(angle)) * scale + 17 / layer) * 0.5 + 0.25,
+            ((x * Math.sin(angle) + y * Math.cos(angle)) * scale + (2 + layer / 1.5) * (day * 1.5)) * 0.5 + 0.25
+        ];
+        const actual = new Vector3(x, y, 1).applyMatrix3(EndPortalObject.layerMatrix(layer, day)).toArray();
+        for (const index of [0, 1]) t.true(Math.abs(actual[index] - expected[index]) < 1e-9);
+    }
+});
 
 test.serial("block models generated from item layers are drawn", async t => {
     const { scene, models } = fixture(t);
