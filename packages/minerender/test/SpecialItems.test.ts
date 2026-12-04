@@ -644,6 +644,15 @@ test.serial("composite shield components keep independent colors and dispose own
     t.is(JSON.stringify(model), before);
 });
 
+test.serial("banner, shield and trident items use the texture paths of Minecraft 26.1 when the older ones are missing", async t => {
+    const { create, textures } = fixture(t);
+    const preload = ModelTextures.preload;
+    ModelTextures.preload = async key => /^entity\/(?:banner_base|shield_base|shield_base_nopattern|trident)$/.test(key.getFullPath()) ? undefined : preload(key);
+    for (const special of [{ type: "banner", color: "red" }, { type: "shield" }, { type: "trident" }] as const) await create(special);
+    const loaded = textures.map(key => key.getFullPath());
+    for (const path of ["banner/banner_base", "shield/shield_base_nopattern", "trident/trident"]) t.true(loaded.includes(`entity/${path}`), path);
+});
+
 test.serial("invalid pattern components and missing textures fail before creating special-item meshes", async t => {
     const { requests } = fixture(t);
     for (const value of [null, {}, [null], [{ pattern: "cross", color: "invalid" }], [{ pattern: { asset_id: "cross" }, color: "white" }]]) {

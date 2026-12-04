@@ -128,3 +128,14 @@ test.serial("left-hand fallback uses each raw model's right-hand pose before par
     t.deepEqual(inherited.display!.thirdperson_lefthand, parent.display!.thirdperson_righthand);
     t.deepEqual([parent, child], originals);
 });
+
+test.serial("26.1 texture objects merge as texture names", async t => {
+    const glass = { sprite: "minecraft:block/glass", force_translucent: true };
+    const parent = { textures: { all: glass, particle: "#all" } } as unknown as Model;
+    const original = structuredClone(parent);
+    parents({ "minecraft:block/glass": parent });
+
+    t.deepEqual((await ModelMerger.mergeWithParents({ parent: "minecraft:block/glass" })).textures, { all: "minecraft:block/glass", particle: "#all" });
+    t.is((await ModelMerger.mergeWithParents({ parent: "minecraft:block/glass", textures: { all: "block/stone" } })).textures!.all, "block/stone");
+    t.deepEqual(parent, original);
+});

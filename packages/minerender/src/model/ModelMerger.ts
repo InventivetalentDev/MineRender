@@ -14,7 +14,8 @@ export class ModelMerger {
         if (parts) return { ...model, parts: await Promise.all(parts.map(part => this.mergeWithParents(part))) } as ItemModel;
         const models = await this.collectAllParents(model);
         let merged: Model = {};
-        for (const source of [...models, model]) {
+        for (const definition of [...models, model]) {
+            const source = { ...definition, ...(definition.textures && { textures: this.textureNames(definition.textures) }) };
             const inheritedDisplay = merged.display;
             merged = merge.withOptions({ mergeArrays: false }, merged, source);
             if (source.display) {
@@ -27,6 +28,15 @@ export class ModelMerger {
         if ((model as ItemModel).components) (merged as ItemModel).components = (model as ItemModel).components;
         // delete merged.parent;
         return merged;
+    }
+
+    /**
+     * Minecraft 26.1 allows `{ "sprite": "block/glass", "force_translucent": true }` in place of a texture name.
+     * The flag only selects vanilla's translucent layer. MineRender blends by the texture's own alpha, so the name is enough.
+     */
+    private static textureNames(textures: NonNullable<Model["textures"]>): NonNullable<Model["textures"]> {
+        return Object.fromEntries(Object.entries<string | { sprite: string }>(textures)
+            .map(([key, texture]) => [key, typeof texture === "object" && texture ? texture.sprite : texture]));
     }
 
     protected static async collectAllParents(model: Model): Promise<Model[]> {

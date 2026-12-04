@@ -34,6 +34,8 @@ export class SpecialItems {
             return new AssetKey(key.namespace, [directory, key.getFullPath()].filter(Boolean).join("/"),
                 "textures", "entity", "assets", ".png", root);
         };
+        // 26.1 moved these textures into directories.
+        const movedTexture = (id: string, directory: string) => ModelTextures.findFirst([texture(id, ""), texture(id, directory)]);
         const load = async (id: string, textureKey: AssetKey | undefined, transform: Matrix4,
                             rotations: Record<string, TripleArray> = {}, layers = ["main"]): Promise<SpecialItemPart> => {
             const key = new AssetKey("minecraft", id, undefined, undefined, "entity-models", ".json", root);
@@ -103,7 +105,7 @@ export class SpecialItems {
             case "minecraft:conduit":
             case "conduit": {
                 const trident = special.type === "trident" || special.type === "minecraft:trident";
-                const part = await load(trident ? "trident" : "conduit", texture(trident ? "trident" : "conduit/base", ""),
+                const part = await load(trident ? "trident" : "conduit", trident ? await movedTexture("trident", "trident") : texture("conduit/base", ""),
                     trident ? new Matrix4().makeScale(1, -1, -1) : new Matrix4().makeTranslation(8, 8, 8), {}, trident ? ["main"] : ["shell"]);
                 part.model = { ...part.model, render: "solid", layers: part.model.layers && Object.fromEntries(
                     Object.entries(part.model.layers).map(([name, layer]) => [name, { ...layer, render: "solid" }])) };
@@ -120,7 +122,7 @@ export class SpecialItems {
                 const color = dye === undefined ? undefined : colors[dye as DyeColor];
                 const patterns = await BannerPatterns.getLayers(components["minecraft:banner_patterns"], banner ? "banner" : "shield", root);
                 const patterned = banner || color !== undefined || patterns.length > 0;
-                const baseTexture = texture(banner ? "banner_base" : patterned ? "shield_base" : "shield_base_nopattern", "");
+                const baseTexture = await movedTexture(banner ? "banner_base" : patterned ? "shield_base" : "shield_base_nopattern", banner ? "banner" : "shield");
                 const transform = banner ? new Matrix4().makeTranslation(8, 0, 8).multiply(new Matrix4().makeScale(2 / 3, -2 / 3, -2 / 3))
                     : new Matrix4().makeScale(1, -1, -1);
                 const part = await load(banner ? "standing_banner" : "shield", baseTexture, transform, {}, banner ? ["main", "flag"] : ["main"]);
