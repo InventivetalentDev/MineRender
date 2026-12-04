@@ -244,6 +244,25 @@ test.serial("block models with geometry stay next to the entity, and blocks with
     t.is(entities().length, 0);
 });
 
+for (const sectionMeshing of [false, true]) {
+    test.serial(`blocks whose model has no geometry draw nothing (sectionMeshing=${sectionMeshing})`, async t => {
+        const { world, scene, models } = fixture(t, { sectionMeshing });
+        const barrier = (await world.setBlockAt(0, 0, 0, { type: "minecraft:barrier" }))!;
+        t.deepEqual([barrier.object!.models.length, models.length, scene.children.length], [0, 0, 0]);
+        t.is(barrier.block.type, "minecraft:barrier");
+        barrier.object!.setPosition(new Vector3(16, 0, 0));
+        await world.setBlockVisibleAt(0, 0, 0, false);
+        t.is(await world.setBlockAt(0, 0, 0, undefined), undefined);
+    });
+}
+
+test.serial("block models generated from item layers are drawn", async t => {
+    const { scene, models } = fixture(t);
+    Models.getMerged = async key => ({ key, textures: { layer0: "minecraft:item/apple" } });
+    await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:apple")))!);
+    t.is(models.length, 1);
+});
+
 test.serial("placed player heads pass the default slim Steve texture to the entity loader", async t => {
     const { scene, requests } = fixture(t);
     const preload = ModelTextures.preload;

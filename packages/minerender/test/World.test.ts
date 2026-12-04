@@ -35,7 +35,7 @@ function fixture(t: ExecutionContext) {
         return { key, variants: { "": { model: "test:block/shared" } } };
     };
     BlockStates.getDefaultState = async () => undefined;
-    Models.getMerged = async key => ({ key });
+    Models.getMerged = async key => ({ key, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: {} }] });
     ModelObject.prototype.init = async function () {
         this.add(this["createInstancedMesh"](undefined, geometry, material, this.options.maxInstanceCount));
         owners.push(this);

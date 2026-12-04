@@ -62,7 +62,7 @@ export class BlockEntities {
                 key.root = await Entities.getDatasetRoot(root);
                 return await AssetLoader.get<BlockEntityIndex>(key, AssetParser.JSON) ?? {};
             } catch (error) {
-                log.warn("Could not load the block entity index; block entities are drawn as plain block models", error);
+                log.warn("Could not load the block entity index; blocks such as chests, which have no block model geometry, are not drawn", error);
                 return {};
             }
         });

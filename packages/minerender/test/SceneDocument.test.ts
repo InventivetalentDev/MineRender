@@ -173,6 +173,7 @@ function modelFixture(t: ExecutionContext) {
 
 test.serial("multipart blocks retain variant rotations under the document transform and later state changes", async t => {
     const { created, disposed } = modelFixture(t);
+    stub(t, Models, "getMerged", async key => ({ key, elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: {} }], textures: {} }));
     stub(t, BlockEntities, "getIndex", async () => ({}));
     stub(t, BlockStates, "getDefaultState", async () => undefined);
     stub(t, BlockStates, "get", async key => ({ key, multipart: [
