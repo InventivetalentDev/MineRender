@@ -22,7 +22,7 @@ import { Entities } from "../../../assets/Entities";
 import type { EntityModel } from "../../../entity/EntityModel";
 import type { EntityObject } from "../../../entity/scene/EntityObject";
 import { Biomes } from "../../../assets/Biomes";
-import type { Model, TripleArray } from "../../Model";
+import type { ItemModel, Model, TripleArray } from "../../Model";
 import { logger } from "../../../util/log";
 
 const log = logger("BlockObject");
@@ -168,14 +168,15 @@ export class BlockObject extends SceneObject {
                 const cloth = part.layer === "flag" ? await BannerPatterns.getBlockBase(key.toNamespacedString(), key.root) : undefined;
                 let model = entity;
                 if (cloth) {
+                    // Further draws of the same layer are numbered, so that flag animations move them too.
                     const layers: NonNullable<EntityModel["layers"]> = {
                         ...entity.layers ?? { flag: entity },
-                        pattern_base: { key: entity.key, layer: entity.layer, render: "no_outline", ...cloth }
+                        "flag#2": { key: entity.key, layer: entity.layer, render: "no_outline", ...cloth }
                     };
                     try {
                         const patterns = await BannerPatterns.getLayers(this.options.bannerPatterns, "banner", key.root);
                         for (const [index, draw] of patterns.entries()) {
-                            layers[`pattern_${index}`] = { key: entity.key, layer: entity.layer, render: "no_outline", ...draw };
+                            layers[`flag#${index + 3}`] = { key: entity.key, layer: entity.layer, render: "no_outline", ...draw };
                         }
                     } catch (error) {
                         log.warn(`Could not resolve banner patterns for ${key.toNamespacedString()}`, error);
@@ -398,9 +399,10 @@ export class BlockObject extends SceneObject {
             // As in vanilla, a model without geometry draws nothing: a barrier is invisible, and a chest is only its entity.
             // A block whose entity is missing keeps the model as a visible placeholder.
             if (entitiesDrawn !== false) {
-                const model = await this.getModel(blockStateVariant);
-                // Item layers become geometry when the model is created.
-                if (model ? !model.elements?.length && !model.textures?.layer0 : entitiesDrawn) continue;
+                const model = await this.getModel(blockStateVariant) as Maybe<ItemModel>;
+                // Item layers, composite parts and special renderers become geometry when the model is created.
+                const drawable = model && (model.elements?.length || model.textures?.layer0 || model.parts?.length || model.special);
+                if (model ? !drawable : entitiesDrawn) continue;
             }
             this._models.push(await this.createVariant(blockStateVariant));
         }

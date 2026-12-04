@@ -16,6 +16,7 @@ import { Caching } from "../src/cache/Caching";
 import { EntityObject } from "../src/entity/scene/EntityObject";
 import type { EntityModelPart } from "../src/entity/EntityModel";
 import type { InstanceReference } from "../src/instance/InstanceReference";
+import type { ItemModel } from "../src/model/Model";
 import type { MinecraftAsset } from "../src/MinecraftAsset";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
 import { ModelObject } from "../src/model/scene/ModelObject";
@@ -257,12 +258,18 @@ for (const sectionMeshing of [false, true]) {
     });
 }
 
-test.serial("block models generated from item layers are drawn", async t => {
-    const { scene, models } = fixture(t);
-    Models.getMerged = async key => ({ key, textures: { layer0: "minecraft:item/apple" } });
-    await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:apple")))!);
-    t.is(models.length, 1);
-});
+for (const [name, model] of Object.entries<ItemModel>({
+    "item layers": { textures: { layer0: "minecraft:item/apple" } },
+    "composite parts": { parts: [{ elements: [] }] },
+    "a special renderer": { special: { type: "minecraft:shield" } }
+})) {
+    test.serial(`block models drawn from ${name} are kept`, async t => {
+        const { scene, models } = fixture(t);
+        Models.getMerged = async key => ({ ...model, key });
+        await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:apple")))!);
+        t.is(models.length, 1);
+    });
+}
 
 test.serial("placed player heads pass the default slim Steve texture to the entity loader", async t => {
     const { scene, requests } = fixture(t);
@@ -336,21 +343,24 @@ test.serial("placed banners draw ordered patterns above the block's dye color", 
     t.deepEqual(banner.options.bannerPatterns?.[0].pattern, { ...pattern, asset_id: "stripe_bottom" });
     const [main, flag] = banner.blockEntities.map(entity => entity.entity);
     t.is(main.layers, undefined);
-    t.deepEqual(Object.keys(flag.layers!), ["flag", "pattern_base", "pattern_0", "pattern_1"]);
-    t.deepEqual([flag.layers!.pattern_0, flag.layers!.pattern_1].map(draw => [draw.texture?.path, draw.color, draw.render]), [
+    t.deepEqual(Object.keys(flag.layers!), ["flag", "flag#2", "flag#3", "flag#4"]);
+    t.deepEqual([flag.layers!["flag#3"], flag.layers!["flag#4"]].map(draw => [draw.texture?.path, draw.color, draw.render]), [
         ["banner/stripe_bottom", DYE_COLORS.red, "no_outline"], ["banner/cross", DYE_COLORS.black, "no_outline"]
     ]);
-    const { texture, color, render, layer } = flag.layers!.pattern_base;
+    const { texture, color, render, layer } = flag.layers!["flag#2"];
     t.deepEqual([color, render], [DYE_COLORS.light_blue, "no_outline"]);
     t.is(layer, flag.layers!.flag.layer);
     t.is(texture!.serialize(), new AssetKey("minecraft", "banner/base", "textures", "entity", "assets", ".png", key.root).serialize());
+    const object = banner.blockEntities[1];
+    object.playAnimation({ layer: "flag", length: 1, loop: true, bones: { root: { rotation: [{ time: 0, value: [0.5, 0, 0], interpolation: "linear" }] } } });
+    t.deepEqual(["flag", "flag#2", "flag#3", "flag#4"].map(name => object.getGroupByName("root", name)!.rotation.x), [0.5, 0.5, 0.5, 0.5]);
     banner.dispose();
 
     AssetLoader["_SOURCES"] = [];
     const warnings: unknown[] = [];
     console.warn = (...args) => { warnings.push(args); };
     const plain = await scene.addBlock(state, { bannerPatterns: [{ pattern: "pack:missing", color: "blue" }] }) as BlockObject;
-    t.deepEqual(Object.keys(plain.blockEntities[1].entity.layers!), ["flag", "pattern_base"]);
+    t.deepEqual(Object.keys(plain.blockEntities[1].entity.layers!), ["flag", "flag#2"]);
     t.is(warnings.length, 1);
     plain.dispose();
 
