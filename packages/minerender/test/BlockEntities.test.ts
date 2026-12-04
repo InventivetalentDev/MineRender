@@ -15,6 +15,7 @@ import { Caching } from "../src/cache/Caching";
 import { EntityObject } from "../src/entity/scene/EntityObject";
 import type { EntityModelPart } from "../src/entity/EntityModel";
 import type { InstanceReference } from "../src/instance/InstanceReference";
+import type { ItemModel } from "../src/model/Model";
 import type { MinecraftAsset } from "../src/MinecraftAsset";
 import { BlockObject } from "../src/model/block/scene/BlockObject";
 import { ModelObject } from "../src/model/scene/ModelObject";
@@ -256,12 +257,18 @@ for (const sectionMeshing of [false, true]) {
     });
 }
 
-test.serial("block models generated from item layers are drawn", async t => {
-    const { scene, models } = fixture(t);
-    Models.getMerged = async key => ({ key, textures: { layer0: "minecraft:item/apple" } });
-    await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:apple")))!);
-    t.is(models.length, 1);
-});
+for (const [name, model] of Object.entries<ItemModel>({
+    "item layers": { textures: { layer0: "minecraft:item/apple" } },
+    "composite parts": { parts: [{ elements: [] }] },
+    "a special renderer": { special: { type: "minecraft:shield" } }
+})) {
+    test.serial(`block models drawn from ${name} are kept`, async t => {
+        const { scene, models } = fixture(t);
+        Models.getMerged = async key => ({ ...model, key });
+        await scene.addBlock((await BlockStates.get(AssetKey.parse("blockstates", "minecraft:apple")))!);
+        t.is(models.length, 1);
+    });
+}
 
 test.serial("placed player heads pass the default slim Steve texture to the entity loader", async t => {
     const { scene, requests } = fixture(t);
