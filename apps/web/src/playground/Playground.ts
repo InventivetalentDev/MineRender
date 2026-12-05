@@ -140,9 +140,12 @@ export class Playground<S extends object> {
             const picker = select(panel, "Preset", [["", "Choose a preset…"], ...Object.entries(presets).map(([key, value]): [string, string] => [key, value.label])], "");
             this.presetPicker = picker;
             picker.addEventListener("change", () => {
+                const chosen = presets[picker.value];
+                if (!chosen) {
+                    picker.value = this.committedPreset;
+                    return;
+                }
                 this.preset = picker.value;
-                const chosen = presets[this.preset];
-                if (!chosen) return;
                 this.config.content = { ...clone(options.defaults), ...clone(chosen.state) };
                 delete this.config.view.camera;
                 if (chosen.view) {
@@ -629,8 +632,8 @@ export class Playground<S extends object> {
 
     private syncExportScope(): void {
         const option = this.objectScopeOption;
-        if (!option) return;
-        option.disabled = !this.active?.content.object;
+        if (!option || !this.active) return;
+        option.disabled = !this.active.content.object;
         if (option.disabled && this.config.output.scope === "object") {
             this.config.output.scope = "scene";
             option.closest("select")!.value = "scene";
