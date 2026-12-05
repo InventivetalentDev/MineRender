@@ -15,7 +15,7 @@ export const modelDefaults: ModelSettings = { wireframe: false, mergeMeshes: tru
 
 /** Adds the model option and tint controls; the returned function syncs them with `app.state`. */
 export function modelControls<S extends ModelSettings>(app: Playground<S>): () => void {
-    const parent = group(app.controls, "Model options");
+    const parent = group(app.viewControls, "Model options");
     const toggles = ([["wireframe", "Wireframe"], ["mergeMeshes", "Merge meshes"], ["instanceMeshes", "Instance meshes (requires merged meshes)"]] as const).map(([key, title]) => {
         const control = checkbox(parent, title, false);
         control.addEventListener("change", () => {
@@ -27,7 +27,7 @@ export function modelControls<S extends ModelSettings>(app: Playground<S>): () =
         return { key, control };
     });
 
-    const palette = group(app.controls, "Tint colors");
+    const palette = group(app.viewControls, "Tint colors");
     const entries = document.createElement("div");
     palette.append(entries);
     const index = input(palette, "Tint index", 0, "number");
