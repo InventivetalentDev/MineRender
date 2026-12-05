@@ -380,7 +380,7 @@ input("entity-input").value = app.state.entity;
 input("entity-input").addEventListener("change", () => update({ ...defaults, entity: input("entity-input").value.trim() }));
 select("entity-selection").addEventListener("change", () => {
     const selection = select("entity-selection").value as EntityState["selection"];
-    if (selection === "manual") update({ selection, layers: [...shownLayers] });
+    if (selection === "manual") update({ selection, layers: activeCurrent?.() ? [...shownLayers] : app.state.layers });
     else update({ selection });
 });
 select("entity-flip").addEventListener("change", () => update({ flip: select("entity-flip").value as EntityState["flip"] }));

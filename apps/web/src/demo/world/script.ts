@@ -412,6 +412,7 @@ element("sample").addEventListener("click", () => runChange(async () => {
 select("dimension").addEventListener("change", () => {
     const id = select("dimension").value;
     runChange(async () => {
+        select("dimension").value = id;
         try { await openDimension(id); }
         catch (error) {
             const shown = [...dimensions].find(([, value]) => value === active?.dimension)?.[0];
