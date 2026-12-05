@@ -39,7 +39,10 @@ const blockGroup = group(app.controls, "Block");
 const blockInput = input(blockGroup, "Block ID", app.state.block);
 blockInput.id = "block-input";
 blockInput.addEventListener("change", () => void app.update({ block: blockInput.value.trim(), properties: {} }));
-button(blockGroup, "Load", () => void app.update({ block: blockInput.value.trim(), properties: {} }));
+button(blockGroup, "Load", () => {
+    const block = blockInput.value.trim();
+    void (block === app.state.block ? app.reload() : app.update({ block, properties: {} }));
+});
 const propertyGroup = group(app.controls, "Blockstate properties");
 const propertyFields = document.createElement("div");
 propertyGroup.append(propertyFields);
