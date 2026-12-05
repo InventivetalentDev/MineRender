@@ -173,9 +173,9 @@ function input(id: string): HTMLInputElement { return document.getElementById(id
 function select(id: string): HTMLSelectElement { return document.getElementById(id) as HTMLSelectElement; }
 function update(patch: Partial<EntityState>) { void app.update(patch); }
 /** Save a live edit, or reload when no preview is active. Returns whether the edit can be applied directly. */
-function record(patch: Partial<EntityState>): boolean {
+function record(patch: Partial<EntityState>, options?: { keepPreset?: boolean }): boolean {
     if (!activeCurrent?.()) { update(patch); return false; }
-    app.record(patch);
+    app.record(patch, options);
     return true;
 }
 function validateState(state: EntityState) {
@@ -386,17 +386,17 @@ select("entity-animation").addEventListener("change", () => {
     if (record({ animations, time: 0, playing: true })) playback?.apply(true);
 });
 document.getElementById("entity-play")!.addEventListener("click", () => {
-    if (!record({ playing: true })) return;
+    if (!record({ playing: true }, { keepPreset: true })) return;
     const length = Math.max(0, ...(activeEntity?.activeAnimations ?? []).map(clip => clip.length));
-    if (length && app.state.time >= length) app.record({ time: 0 });
+    if (length && app.state.time >= length) app.record({ time: 0 }, { keepPreset: true });
     playback?.apply(true);
 });
-document.getElementById("entity-pause")!.addEventListener("click", () => { if (record({ playing: false })) playback?.pause(); });
-document.getElementById("entity-replay")!.addEventListener("click", () => { if (record({ playing: true, time: 0 })) playback?.apply(true); });
-document.getElementById("entity-stop")!.addEventListener("click", () => { if (record({ playing: false, time: 0 })) playback?.stop(); });
+document.getElementById("entity-pause")!.addEventListener("click", () => { if (record({ playing: false }, { keepPreset: true })) playback?.pause(); });
+document.getElementById("entity-replay")!.addEventListener("click", () => { if (record({ playing: true, time: 0 }, { keepPreset: true })) playback?.apply(true); });
+document.getElementById("entity-stop")!.addEventListener("click", () => { if (record({ playing: false, time: 0 }, { keepPreset: true })) playback?.stop(); });
 input("entity-time").addEventListener("input", () => {
     const time = Number(input("entity-time").value);
-    if (record({ time, playing: false })) playback?.seek(time);
+    if (record({ time, playing: false }, { keepPreset: true })) playback?.seek(time);
 });
 input("entity-speed").addEventListener("change", () => {
     const speed = Math.max(0.05, Math.min(5, Number(input("entity-speed").value) || 1));

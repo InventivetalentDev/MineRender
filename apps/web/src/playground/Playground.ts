@@ -268,7 +268,7 @@ export class Playground<S extends object> {
                 if (config.view.camera) this.restoreCamera(config.view.camera);
                 else this.fit();
                 preview.content.activate?.();
-                this.syncExportScope();
+                this.syncExportScope(true);
                 this.committed = clone(this.config);
                 this.committedPreset = preset;
                 if (this.presetPicker) this.presetPicker.value = preset;
@@ -291,17 +291,17 @@ export class Playground<S extends object> {
                     await this.release(preview);
                 }
                 if (id === this.generation) {
+                    if (this.presetPicker) this.presetPicker.value = this.committedPreset;
                     if (this.active && this.committed) {
                         this.config = clone(this.committed);
                         this.preset = this.committedPreset;
-                        if (this.presetPicker) this.presetPicker.value = this.committedPreset;
                         this.zip = this.committedZip;
                         await this.applyAssets(this.config.assets, this.zip);
                         this.renderSettings();
                         const content = this.active.content;
                         try { (content.restore ?? content.activate)?.(); }
                         catch (restoreError) { console.error("Could not restore controls", restoreError); }
-                        this.syncExportScope();
+                        this.syncExportScope(true);
                     }
                     this.report(`${this.message(error)}${this.active ? " Previous preview kept." : ""}`, true);
                 }
@@ -627,14 +627,14 @@ export class Playground<S extends object> {
         });
         const cancelButton = button(parent, "Cancel recording", () => recording?.abort());
         cancelButton.hidden = true;
-        this.syncExportScope();
+        this.syncExportScope(false);
     }
 
-    private syncExportScope(): void {
+    private syncExportScope(normalize: boolean): void {
         const option = this.objectScopeOption;
         if (!option || !this.active) return;
         option.disabled = !this.active.content.object;
-        if (option.disabled && this.config.output.scope === "object") {
+        if (normalize && option.disabled && this.config.output.scope === "object") {
             this.config.output.scope = "scene";
             option.closest("select")!.value = "scene";
         }

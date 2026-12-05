@@ -26,7 +26,7 @@ interface WorldState {
 }
 
 const presetInfo: Record<string, string> = {
-    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Click Remove under Edit a block below to look inside.",
+    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Click Remove under Edit a block below, at 16, 1, 1, to look inside.",
     fluids: "Water levels 0–7 and lava levels 0–6 on a stone floor, plus a waterlogged slab, seagrass, a bubble column, and kelp."
 };
 const defaults: WorldState = {
@@ -134,7 +134,8 @@ const app = new Playground<WorldState>({
                 window["world"] = world;
                 syncControls(chunks, selectedChunk);
                 const source = `${state.source}:${state.preset}`;
-                if (state.source !== "empty" && source !== shownSource) {
+                if (state.source === "empty") shownSource = "";
+                else if (source !== shownSource) {
                     shownSource = source;
                     (document.getElementById("structure-section") as HTMLDetailsElement).open = state.source === "builtin" || state.source === "file";
                     (document.getElementById("random-section") as HTMLDetailsElement).open = state.source === "workload";
@@ -157,7 +158,7 @@ const app = new Playground<WorldState>({
 app.controls.innerHTML = `
     <p id="world-result" class="control-note"></p>
     <p id="world-note" class="control-note"></p>
-    <details id="structure-section"><summary>Structure</summary>
+    <details id="structure-section" open><summary>Structure</summary>
         <label>Namespace<input id="structure-namespace" value="minecraft"></label>
         <label>Built-in structure<input id="structure-name" value="end_city/ship" list="structure-suggestions"></label>
         <datalist id="structure-suggestions"></datalist>
