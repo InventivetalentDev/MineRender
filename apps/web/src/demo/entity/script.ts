@@ -149,9 +149,6 @@ app.controls.innerHTML = `
         <select id="entity-selection"><option value="auto">Dataset passes</option><option value="manual">Manual layers</option></select>
         <fieldset id="entity-layers"><legend>Layers</legend><div></div></fieldset>
         <fieldset id="entity-states"><legend>States and colors</legend><div></div></fieldset>
-        <label for="entity-flip">Coordinates</label>
-        <select id="entity-flip"><option value="dataset">Dataset transform</option><option value="flip">Plain flip</option><option value="raw">Raw model space</option></select>
-        <label><input id="entity-wireframe" type="checkbox"> Wireframe</label>
     </fieldset>
     <details><summary>Texture overrides</summary>
         <p class="control-note">Texture asset IDs per draw, for example minecraft:entity/creeper/creeper. Empty uses the dataset texture.</p>
@@ -168,6 +165,14 @@ app.controls.innerHTML = `
     </fieldset>
     <details><summary>Visible parts</summary><div id="entity-parts"></div></details>
     <button id="entity-reset-pose" type="button">Reset pose</button>
+`;
+
+app.viewControls.innerHTML = `
+    <fieldset><legend>Display</legend>
+        <label for="entity-flip">Coordinates</label>
+        <select id="entity-flip"><option value="dataset">Dataset transform</option><option value="flip">Plain flip</option><option value="raw">Raw model space</option></select>
+        <label><input id="entity-wireframe" type="checkbox"> Wireframe</label>
+    </fieldset>
 `;
 
 function input(id: string): HTMLInputElement { return document.getElementById(id) as HTMLInputElement; }

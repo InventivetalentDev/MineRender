@@ -176,6 +176,7 @@ function runChange(task: () => Promise<void>, message = "Loading world…"): voi
     switching = true;
     updateId++;
     element<HTMLFieldSetElement>("source-controls").disabled = true;
+    element<HTMLFieldSetElement>("render-controls").disabled = true;
     element<HTMLFieldSetElement>("view-controls").disabled = true;
     report(message);
     changeQueue = changeQueue.then(async () => {
@@ -187,6 +188,7 @@ function runChange(task: () => Promise<void>, message = "Loading world…"): voi
         } finally {
             switching = false;
             element<HTMLFieldSetElement>("source-controls").disabled = false;
+            element<HTMLFieldSetElement>("render-controls").disabled = false;
             element<HTMLFieldSetElement>("view-controls").disabled = false;
             updateStats();
         }

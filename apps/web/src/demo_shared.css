@@ -16,6 +16,7 @@ body.playground {
 .playground-panel { min-width: 0; overflow: auto; padding: 20px 16px 28px; border-right: 1px solid #39424e; }
 .playground h1 { margin: 12px 0; font-size: 22px; line-height: 1.2; }
 .playground h2, .playground h3 { font-size: 16px; margin: 16px 0 8px; }
+.playground .playground-group { margin: 22px 0 4px; padding-bottom: 4px; border-bottom: 2px solid #2f5a39; color: #9bdca4; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .playground a { color: #9bdca4; }
 .playground-status { position: sticky; top: 0; z-index: 2; margin: 0 -16px 12px; padding: 10px 16px; background: #252e39; border-bottom: 1px solid #39424e; overflow-wrap: anywhere; min-height: 40px; }
 .playground-status.error { background: #3a2520; border-left: 3px solid #ffa18d; color: #ffd7cf; }

@@ -22,12 +22,23 @@
             <output id="block-info" class="control-note" aria-live="polite">Nothing selected.</output>
             <p class="control-note">Click or tap a block or rendered mob to inspect it. Click empty space to clear the selection.</p>
         </fieldset>
+        <h2 class="playground-group">Scene</h2>
         <fieldset id="source-controls">
             <legend>World source</legend>
             <button id="sample" type="button">Use sample world</button>
             <label>World folder<input id="world-folder" type="file" webkitdirectory multiple></label>
             <label>Or choose region and chunk files<input id="region-files" type="file" accept=".mca,.mcc" multiple></label>
             <label>Dimension<select id="dimension" disabled><option>Sample world</option></select></label>
+            <p id="source-info" class="control-note">A generated landscape that repeats every 48 blocks, with saved light, mobs, and a plains/swamp biome border. Use the Fly camera to enter the cave in the hill.</p>
+        </fieldset>
+        <details><summary>Supported worlds</summary>
+            <p class="control-note">Java Edition region files. Select a world folder to choose the Overworld, Nether, End, or a custom dimension. When selecting files individually, include any c.x.z.mcc files stored beside the r.x.z.mca files. World folders include terrain and entity regions. Files selected without folders are treated as terrain in one dimension.</p>
+            <p class="control-note">Saved mobs retain position and yaw, sheep wool colors and shearing, and fox, axolotl, and parrot texture variants. Equipment, other variants, baby sizes, and passengers are not rendered.</p>
+            <p class="control-note">Pre-1.13 worlds use modern assets with approximate legacy block mappings. Light propagation is not supported. This viewer streams existing chunks; it does not generate missing terrain.</p>
+        </details>
+        <h2 class="playground-group">View &amp; assets</h2>
+        <fieldset id="render-controls">
+            <legend>Rendering</legend>
             <label class="control-checkbox"><span>Render saved mobs</span><input id="render-entities" type="checkbox" checked></label>
             <label class="control-checkbox"><span>Saved lighting</span><input id="saved-lighting" type="checkbox" checked></label>
             <p class="control-note">Saved lighting shades terrain using the world’s stored light. Missing or invalid light data keeps preview brightness.</p>
@@ -37,7 +48,6 @@
             <input id="biome-blend-radius" type="range" min="0" max="7" step="1" value="2" aria-describedby="biome-blend-note">
             <output id="biome-blend-value" for="biome-blend-radius" aria-label="Blend radius in blocks">2</output>
             <p id="biome-blend-note" class="control-note">Smooths grass, foliage, and water colors across biome borders. Zero disables blending; larger radii add work when terrain changes.</p>
-            <p id="source-info" class="control-note">A generated landscape that repeats every 48 blocks, with saved light, mobs, and a plains/swamp biome border. Use the Fly camera to enter the cave in the hill.</p>
             <label>Minecraft asset version<input id="asset-version" value="1.21.11" spellcheck="false"></label>
             <button id="apply-version" type="button">Apply version</button>
             <p class="control-note">World files stay in your browser. Models and textures load from the asset CDN. For pre-1.13 numeric worlds, keep the default modern assets; otherwise, choose your world's version.</p>
@@ -64,11 +74,6 @@
             <p class="control-note">Chunks unload beyond the load radius plus one. Opaque terrain uses section meshes. Larger radii need more time and memory.</p>
         </fieldset>
         <output id="world-stats" class="playground-stats"></output>
-        <details><summary>Supported worlds</summary>
-            <p class="control-note">Java Edition region files. Select a world folder to choose the Overworld, Nether, End, or a custom dimension. When selecting files individually, include any c.x.z.mcc files stored beside the r.x.z.mca files. World folders include terrain and entity regions. Files selected without folders are treated as terrain in one dimension.</p>
-            <p class="control-note">Saved mobs retain position and yaw, sheep wool colors and shearing, and fox, axolotl, and parrot texture variants. Equipment, other variants, baby sizes, and passengers are not rendered.</p>
-            <p class="control-note">Pre-1.13 worlds use modern assets with approximate legacy block mappings. Light propagation is not supported. This viewer streams existing chunks; it does not generate missing terrain.</p>
-        </details>
     </aside>
     <main id="viewport" class="playground-viewport" aria-label="World preview"><span id="pick-crosshair" aria-hidden="true" hidden>+</span></main>
     <button id="panel-toggle" type="button" class="panel-toggle" aria-controls="playground-panel" aria-expanded="true">Hide controls</button>
