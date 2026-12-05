@@ -1,6 +1,7 @@
 import { GuiObject } from "minerender";
 import { OrthographicCamera, PerspectiveCamera, Vector2 } from "three";
 import { Playground } from "../../playground/Playground";
+import { note } from "../../playground/controls";
 import { asGuiLayers, codeFor, defaults, layersFor, validateLayers, type EditableLayer, type GuiState } from "./config";
 
 const app = new Playground<GuiState>({
@@ -132,14 +133,19 @@ const textStyleKeys = ["font", "color", "bold", "italic", "shadow", "maxWidth", 
 let displayedLayers: EditableLayer[] = [];
 let selectedLayer = 0;
 const recipeInputs: HTMLInputElement[] = [];
+const recipeLabels: Text[] = [];
+const recipeEditor = document.getElementById("recipe-editor")!;
+const shapelessNote = note(recipeEditor, "Shapeless recipes ignore positions; empty fields are skipped.");
+shapelessNote.hidden = true;
 for (let i = 0; i < 9; i++) {
     const label = document.createElement("label");
-    label.textContent = `Cell ${Math.floor(i / 3) + 1}, ${i % 3 + 1}`;
+    const text = document.createTextNode(`Cell ${Math.floor(i / 3) + 1}, ${i % 3 + 1}`);
     const field = document.createElement("input");
     field.placeholder = "Item ID";
-    label.append(field);
+    label.append(text, field);
     document.getElementById("recipe-cells")!.append(label);
     recipeInputs.push(field);
+    recipeLabels.push(text);
 }
 
 function guard(task: () => void | Promise<void>) {
@@ -151,7 +157,10 @@ function syncControls(layers: EditableLayer[]) {
     select("gui-mode").value = app.state.mode;
     select("gui-scale").value = app.state.scale;
     document.getElementById("chest-editor")!.hidden = app.state.mode !== "chest";
-    document.getElementById("recipe-editor")!.hidden = !["shaped", "shapeless"].includes(app.state.mode);
+    recipeEditor.hidden = !["shaped", "shapeless"].includes(app.state.mode);
+    const shapeless = app.state.mode === "shapeless";
+    shapelessNote.hidden = !shapeless;
+    recipeLabels.forEach((text, i) => { text.data = shapeless ? `Ingredient ${i + 1}` : `Cell ${Math.floor(i / 3) + 1}, ${i % 3 + 1}`; });
     document.getElementById("bossbar-editor")!.hidden = app.state.mode !== "bossbar";
     document.getElementById("book-editor")!.hidden = app.state.mode !== "book";
     document.getElementById("tooltip-editor")!.hidden = app.state.mode !== "tooltip";

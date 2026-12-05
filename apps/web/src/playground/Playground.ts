@@ -34,6 +34,8 @@ export interface PlaygroundOptions<S> {
     defaults: S;
     renderer?: DeepPartial<RendererOptions>;
     presets?: Record<string, { label: string; state: Partial<S>; view?: Partial<ViewSettings> }>;
+    /** Open the Export section by default. */
+    openExport?: boolean;
     load(context: DemoContext, state: S): Promise<DemoContent | void>;
     /** Content part of the "Copy code" snippet; `renderer` is already set up. */
     code?: (state: S) => string;
@@ -67,6 +69,10 @@ export class Playground<S extends object> {
     private readonly defaults: PlaygroundConfig<S>;
     private config: PlaygroundConfig<S>;
     private committed?: PlaygroundConfig<S>;
+    private preset = "";
+    private committedPreset = "";
+    private presetPicker?: HTMLSelectElement;
+    private objectScopeOption?: HTMLOptionElement;
     private active?: Preview;
     private generation = 0;
     private pending = Promise.resolve();
@@ -100,6 +106,7 @@ export class Playground<S extends object> {
         this.config = clone(this.defaults);
         const preset = new URLSearchParams(location.search).get("preset");
         if (preset && options.presets?.[preset]) {
+            this.preset = preset;
             const chosen = options.presets[preset];
             Object.assign(this.config.content, clone(chosen.state));
             Object.assign(this.config.view, clone(chosen.view ?? {}));
@@ -107,7 +114,10 @@ export class Playground<S extends object> {
         let configError: string | undefined;
         try {
             const text = new URLSearchParams(location.hash.slice(1)).get("config");
-            if (text) this.config = readConfig(text, this.defaults);
+            if (text) {
+                this.config = readConfig(text, this.defaults);
+                this.preset = "";
+            }
         } catch (error) {
             configError = this.message(error);
         }
@@ -128,10 +138,14 @@ export class Playground<S extends object> {
         if (options.presets) {
             const presets = options.presets;
             const picker = select(panel, "Preset", [["", "Choose a preset…"], ...Object.entries(presets).map(([key, value]): [string, string] => [key, value.label])], "");
+            this.presetPicker = picker;
             picker.addEventListener("change", () => {
                 const chosen = presets[picker.value];
-                picker.value = "";
-                if (!chosen) return;
+                if (!chosen) {
+                    picker.value = this.committedPreset;
+                    return;
+                }
+                this.preset = picker.value;
                 this.config.content = { ...clone(options.defaults), ...clone(chosen.state) };
                 delete this.config.view.camera;
                 if (chosen.view) {
@@ -177,14 +191,22 @@ export class Playground<S extends object> {
 
     /** Change content settings and rebuild the preview. */
     update(patch: Partial<S>): Promise<void> {
+        this.preset = "";
         this.config.content = { ...this.config.content, ...clone(patch) };
         return this.reload();
     }
 
-    /** Save content settings that the page already applied to the live preview. */
-    record(patch: Partial<S>): void {
+    /** Save settings applied to the live preview; use `keepPreset` for playback state that does not change the configuration's meaning. */
+    record(patch: Partial<S>, options?: { keepPreset?: boolean }): void {
+        if (!options?.keepPreset) this.preset = "";
         this.config.content = { ...this.config.content, ...clone(patch) };
-        if (this.active && !this.loading && this.committed) this.committed.content = clone(this.config.content);
+        if (this.active && !this.loading && this.committed) {
+            this.committed.content = clone(this.config.content);
+            if (!options?.keepPreset) {
+                this.committedPreset = "";
+                if (this.presetPicker) this.presetPicker.value = "";
+            }
+        }
     }
 
     report(message: string, error = false): void {
@@ -197,6 +219,7 @@ export class Playground<S extends object> {
         if (preserveCamera) this.captureCamera();
         const id = ++this.generation;
         const config = clone(this.config);
+        const preset = this.preset;
         const zip = this.zip;
         this.report("Loading…");
         this.loading = true;
@@ -245,7 +268,10 @@ export class Playground<S extends object> {
                 if (config.view.camera) this.restoreCamera(config.view.camera);
                 else this.fit();
                 preview.content.activate?.();
+                this.syncExportScope(true);
                 this.committed = clone(this.config);
+                this.committedPreset = preset;
+                if (this.presetPicker) this.presetPicker.value = preset;
                 this.committedZip = zip;
                 preview.mount.classList.remove("staging");
                 Object.assign(window, { renderer });
@@ -265,14 +291,17 @@ export class Playground<S extends object> {
                     await this.release(preview);
                 }
                 if (id === this.generation) {
+                    if (this.presetPicker) this.presetPicker.value = this.committedPreset;
                     if (this.active && this.committed) {
                         this.config = clone(this.committed);
+                        this.preset = this.committedPreset;
                         this.zip = this.committedZip;
                         await this.applyAssets(this.config.assets, this.zip);
                         this.renderSettings();
                         const content = this.active.content;
                         try { (content.restore ?? content.activate)?.(); }
                         catch (restoreError) { console.error("Could not restore controls", restoreError); }
+                        this.syncExportScope(true);
                     }
                     this.report(`${this.message(error)}${this.active ? " Previous preview kept." : ""}`, true);
                 }
@@ -502,6 +531,7 @@ export class Playground<S extends object> {
                 const text = await file.text();
                 if (this.disposed) return;
                 this.config = readConfig(text, this.defaults);
+                this.preset = "";
                 this.renderSettings();
                 await this.reload(false);
             } catch (error) {
@@ -510,6 +540,7 @@ export class Playground<S extends object> {
         });
         button(share, "Reset everything", async () => {
             this.config = clone(this.defaults);
+            this.preset = "";
             this.zip = undefined;
             this.paused = false;
             history.replaceState(null, "", location.pathname);
@@ -519,7 +550,7 @@ export class Playground<S extends object> {
     }
 
     private exportControls(): void {
-        const parent = section(this.settings, "Export");
+        const parent = section(this.settings, "Export", this.options.openExport ?? false);
         const o = this.config.output;
         const format = select(parent, "Format", [["png", "PNG image"], ["jpeg", "JPEG image"], ["video", "Video"], ["obj", "OBJ"], ["ply", "PLY"], ["gltf", "glTF"], ["glb", "GLB"]], o.format);
         const trim = checkbox(parent, "Trim transparent borders", o.trim);
@@ -528,6 +559,7 @@ export class Playground<S extends object> {
         const size = input(parent, "Maximum glTF texture size", o.maxTextureSize, "number");
         Object.assign(size, { min: "16", max: "8192", step: "16" });
         const scope = select(parent, "3D export content", [["scene", "Whole scene"], ["object", "Primary object"]], o.scope);
+        this.objectScopeOption = scope.querySelector<HTMLOptionElement>('option[value="object"]')!;
         const duration = input(parent, "Duration (seconds)", o.duration, "number");
         Object.assign(duration, { min: "0.1", max: "120", step: "0.1" });
         const fps = input(parent, "Video FPS", o.fps, "number");
@@ -595,6 +627,17 @@ export class Playground<S extends object> {
         });
         const cancelButton = button(parent, "Cancel recording", () => recording?.abort());
         cancelButton.hidden = true;
+        this.syncExportScope(false);
+    }
+
+    private syncExportScope(normalize: boolean): void {
+        const option = this.objectScopeOption;
+        if (!option || !this.active) return;
+        option.disabled = !this.active.content.object;
+        if (normalize && option.disabled && this.config.output.scope === "object") {
+            this.config.output.scope = "scene";
+            option.closest("select")!.value = "scene";
+        }
     }
 
     private serialize(): string {

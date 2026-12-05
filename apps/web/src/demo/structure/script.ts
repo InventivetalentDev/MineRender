@@ -26,7 +26,7 @@ interface WorldState {
 }
 
 const presetInfo: Record<string, string> = {
-    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Remove the block at 16,1,1 under Edit a block to look inside.",
+    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Click Remove under Edit a block below, at 16, 1, 1, to look inside.",
     fluids: "Water levels 0–7 and lava levels 0–6 on a stone floor, plus a waterlogged slab, seagrass, a bubble column, and kelp."
 };
 const defaults: WorldState = {
@@ -37,6 +37,7 @@ let localFile: { name: string; bytes: Uint8Array } | undefined;
 let activeWorld: MineRenderWorld<boolean> | undefined;
 let suggestionsGeneration = 0;
 let suggestionsKey = "";
+let shownSource = "";
 
 const app = new Playground<WorldState>({
     title: "Structures and worlds",
@@ -71,7 +72,7 @@ const app = new Playground<WorldState>({
             const asset = await AssetLoader.get<NBTAsset>(key, AssetParser.NBT);
             if (!asset) throw new Error(`Structure not found: ${state.namespace}:${state.name}`);
             structure = await StructureParser.parse(asset);
-            label = `${state.namespace}:${state.name}`;
+            label = `Built-in structure ${state.namespace}:${state.name}`;
         } else if (state.source === "file") {
             if (!sourceFile || sourceFile.name !== state.fileName) throw new Error(`Select the file again: ${state.fileName || "(none)"}`);
             const extension = sourceFile.name.split(".").pop()?.toLowerCase();
@@ -102,10 +103,10 @@ const app = new Playground<WorldState>({
             }
         } else if (state.source === "preset") {
             structure = makePreset(state.preset);
-            label = state.preset === "culling" ? "Chunk border culling" : "Fluids";
+            label = state.preset === "culling" ? "Preset: Chunk border culling" : "Preset: Fluids";
         } else if (state.source === "workload") {
             structure = makeWorkload(state.workload);
-            label = `${state.workload.shape} · seed ${state.workload.seed}`;
+            label = `Random blocks (${state.workload.shape}, seed ${state.workload.seed})`;
         } else if (state.source !== "empty") {
             throw new Error("Choose a world source.");
         }
@@ -132,6 +133,20 @@ const app = new Playground<WorldState>({
                 activeWorld = world;
                 window["world"] = world;
                 syncControls(chunks, selectedChunk);
+                const source = `${state.source}:${state.preset}`;
+                if (state.source === "empty") shownSource = "";
+                else if (source !== shownSource) {
+                    shownSource = source;
+                    (document.getElementById("structure-section") as HTMLDetailsElement).open = state.source === "builtin" || state.source === "file";
+                    (document.getElementById("random-section") as HTMLDetailsElement).open = state.source === "workload";
+                    const culling = source === "preset:culling";
+                    (document.getElementById("edit-section") as HTMLDetailsElement).open = culling;
+                    if (culling) {
+                        input("edit-x").value = "16";
+                        input("edit-y").value = "1";
+                        input("edit-z").value = "1";
+                    }
+                }
                 document.getElementById("world-result")!.textContent = info;
                 document.getElementById("world-note")!.textContent = state.source === "preset" ? presetInfo[state.preset] ?? "" : "";
                 void refreshSuggestions(ctx, state.namespace);
@@ -143,7 +158,7 @@ const app = new Playground<WorldState>({
 app.controls.innerHTML = `
     <p id="world-result" class="control-note"></p>
     <p id="world-note" class="control-note"></p>
-    <details open><summary>Structure</summary>
+    <details id="structure-section" open><summary>Structure</summary>
         <label>Namespace<input id="structure-namespace" value="minecraft"></label>
         <label>Built-in structure<input id="structure-name" value="end_city/ship" list="structure-suggestions"></label>
         <datalist id="structure-suggestions"></datalist>
@@ -151,14 +166,14 @@ app.controls.innerHTML = `
         <label>Local file (.nbt, .schematic, .schem, .litematic, .mca)<input id="structure-file" type="file" accept=".nbt,.schematic,.schem,.litematic,.mca"></label>
         <label id="chunk-picker" hidden>Chunk (region-local x, z)<select id="chunk-input"></select></label>
     </details>
-    <details open><summary>World rendering</summary>
+    <details id="rendering-section" open><summary>World rendering</summary>
         <label><input id="section-meshing" type="checkbox"> Merge opaque cubes into section meshes</label>
         <label>Maximum atlas size<select id="atlas-size"><option>256</option><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select></label>
         <label><input id="render-entities" type="checkbox"> Render saved mobs</label>
         <p class="control-note">Saved mobs retain position and yaw, sheep wool colors and shearing, and fox, axolotl, and parrot texture variants. Equipment, other variants, baby sizes, passengers, and saved animations are ignored. Separate entities/*.mca files are not read.</p>
         <div class="playground-actions"><button id="world-clear" type="button">Clear world</button><button id="world-reload" type="button">Reload</button></div>
     </details>
-    <details><summary>Random blocks</summary>
+    <details id="random-section"><summary>Random blocks</summary>
         <label>Shape<select id="work-shape"><option value="cube">Cube</option><option value="sphere">Sphere</option></select></label>
         <label>Block types (comma-separated)<input id="work-blocks" value="stone"></label>
         <label>Block count<input id="work-count" type="number" min="1" max="50000"></label>
@@ -172,7 +187,7 @@ app.controls.innerHTML = `
         <label>Seed<input id="work-seed" type="number" min="0" max="4294967295"></label>
         <button id="work-run" type="button">Generate</button>
     </details>
-    <details><summary>Edit a block</summary>
+    <details id="edit-section"><summary>Edit a block</summary>
         <div class="playground-grid"><label>X<input id="edit-x" type="number" value="0"></label><label>Y<input id="edit-y" type="number" value="0"></label><label>Z<input id="edit-z" type="number" value="0"></label></div>
         <label>Block ID<input id="edit-type" value="stone"></label>
         <label>Properties JSON<input id="edit-properties" value="{}" placeholder='{"waterlogged":"true"}'></label>

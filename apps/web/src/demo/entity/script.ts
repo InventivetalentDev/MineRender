@@ -173,9 +173,9 @@ function input(id: string): HTMLInputElement { return document.getElementById(id
 function select(id: string): HTMLSelectElement { return document.getElementById(id) as HTMLSelectElement; }
 function update(patch: Partial<EntityState>) { void app.update(patch); }
 /** Save a live edit, or reload when no preview is active. Returns whether the edit can be applied directly. */
-function record(patch: Partial<EntityState>): boolean {
+function record(patch: Partial<EntityState>, options?: { keepPreset?: boolean }): boolean {
     if (!activeCurrent?.()) { update(patch); return false; }
-    app.record(patch);
+    app.record(patch, options);
     return true;
 }
 function validateState(state: EntityState) {
@@ -337,7 +337,7 @@ function createPlayback(object: EntityObject, animations: Record<string, EntityA
         const { names, clips, weights } = selectedClips();
         if (!clips.length) {
             object.stopAnimation();
-            app.record({ animations: [], playing: false, time: 0 });
+            app.record({ animations: [], playing: false, time: 0 }, { keepPreset: true });
             controls();
             updateTime();
             return;
@@ -345,7 +345,7 @@ function createPlayback(object: EntityObject, animations: Record<string, EntityA
         const length = duration(clips);
         const speed = Math.min(5, Math.max(0.05, Number(app.state.speed) || 1));
         const time = Math.max(0, Math.min(length, Number(app.state.time) || 0));
-        app.record({ animations: names, playing, speed, time });
+        app.record({ animations: names, playing, speed, time }, { keepPreset: true });
         object.playAnimations(clips, { time, speed, loop: app.state.loop, weights });
         if (playing) {
             unsubscribe = renderer.onFrame(({ delta }) => {
@@ -354,10 +354,10 @@ function createPlayback(object: EntityObject, animations: Record<string, EntityA
                 if (!app.state.loop && object.animationTime >= length) {
                     object.setAnimationTime(length);
                     pauseFrames();
-                    app.record({ playing: false });
+                    app.record({ playing: false }, { keepPreset: true });
                     controls();
                 }
-                app.record({ time: elapsed() });
+                app.record({ time: elapsed() }, { keepPreset: true });
                 updateTime();
             });
         }
@@ -367,9 +367,9 @@ function createPlayback(object: EntityObject, animations: Record<string, EntityA
     return {
         apply,
         refresh() { controls(); updateTime(); },
-        pause() { pauseFrames(); app.record({ playing: false }); controls(); },
-        stop() { pauseFrames(); object.stopAnimation(); app.record({ playing: false, time: 0 }); controls(); updateTime(); },
-        seek(time: number) { app.record({ time, playing: false }); apply(false); },
+        pause() { pauseFrames(); app.record({ playing: false }, { keepPreset: true }); controls(); },
+        stop() { pauseFrames(); object.stopAnimation(); app.record({ playing: false, time: 0 }, { keepPreset: true }); controls(); updateTime(); },
+        seek(time: number) { app.record({ time, playing: false }, { keepPreset: true }); apply(false); },
         dispose() { pauseFrames(); object.stopAnimation(); }
     };
 }
@@ -386,17 +386,17 @@ select("entity-animation").addEventListener("change", () => {
     if (record({ animations, time: 0, playing: true })) playback?.apply(true);
 });
 document.getElementById("entity-play")!.addEventListener("click", () => {
-    if (!record({ playing: true })) return;
+    if (!record({ playing: true }, { keepPreset: true })) return;
     const length = Math.max(0, ...(activeEntity?.activeAnimations ?? []).map(clip => clip.length));
-    if (length && app.state.time >= length) app.record({ time: 0 });
+    if (length && app.state.time >= length) app.record({ time: 0 }, { keepPreset: true });
     playback?.apply(true);
 });
-document.getElementById("entity-pause")!.addEventListener("click", () => { if (record({ playing: false })) playback?.pause(); });
-document.getElementById("entity-replay")!.addEventListener("click", () => { if (record({ playing: true, time: 0 })) playback?.apply(true); });
-document.getElementById("entity-stop")!.addEventListener("click", () => { if (record({ playing: false, time: 0 })) playback?.stop(); });
+document.getElementById("entity-pause")!.addEventListener("click", () => { if (record({ playing: false }, { keepPreset: true })) playback?.pause(); });
+document.getElementById("entity-replay")!.addEventListener("click", () => { if (record({ playing: true, time: 0 }, { keepPreset: true })) playback?.apply(true); });
+document.getElementById("entity-stop")!.addEventListener("click", () => { if (record({ playing: false, time: 0 }, { keepPreset: true })) playback?.stop(); });
 input("entity-time").addEventListener("input", () => {
     const time = Number(input("entity-time").value);
-    if (record({ time, playing: false })) playback?.seek(time);
+    if (record({ time, playing: false }, { keepPreset: true })) playback?.seek(time);
 });
 input("entity-speed").addEventListener("change", () => {
     const speed = Math.max(0.05, Math.min(5, Number(input("entity-speed").value) || 1));
