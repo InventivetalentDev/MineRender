@@ -1,11 +1,37 @@
-@import url(https://fonts.googleapis.com/css?family=Roboto:400,300,700);
-@import url(https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,400italic,600,700);
 @import url(./manual.css);
 @import url(./source.css);
 @import url(./test.css);
 @import url(./identifiers.css);
 @import url(./github.css);
 @import url(./search.css);
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 400;
+  src: url(../fonts/source-sans-pro-latin-400-normal.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: italic;
+  font-weight: 400;
+  src: url(../fonts/source-sans-pro-latin-400-italic.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 600;
+  src: url(../fonts/source-sans-pro-latin-600-normal.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Source Sans Pro';
+  font-style: normal;
+  font-weight: 700;
+  src: url(../fonts/source-sans-pro-latin-700-normal.woff2) format('woff2');
+}
 
 * {
   margin: 0;
@@ -15,7 +41,7 @@
 
 html
 {
-  font-family: 'Source Sans Pro', 'Roboto', sans-serif;
+  font-family: 'Source Sans Pro', sans-serif;
   overflow: auto;
   /*font-size: 14px;*/
   /*color: #4d4e53;*/
