@@ -1193,6 +1193,27 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/bricolage-grotesque@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource-variable/bricolage-grotesque@npm:5.3.0"
+  checksum: 10c0/aa6c03b2e797d199159a016f43e972874b13e25a4515bf9257a25532a98be3c0b21e95cea8c84e0a1be2f1a4b217a898c649dda87f7551ebb33ca09bc5ab3713
+  languageName: node
+  linkType: hard
+
+"@fontsource/ibm-plex-mono@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource/ibm-plex-mono@npm:5.3.0"
+  checksum: 10c0/4aaf5a3c9efc7c32de4fa46ff3187ac63720904beab825f331ac01800038899761da23270f09d3fb5cff22f7cdc366904834854e2107229ad60833bba71c223d
+  languageName: node
+  linkType: hard
+
+"@fontsource/ibm-plex-sans@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource/ibm-plex-sans@npm:5.3.0"
+  checksum: 10c0/8e4c7a849e8167c8de1905282a62ff312a4266e364e3c436fa6d89d650bbb30b3386157ae31af3783e00f85fa64fd7e26bee7ca232db7d22fdc082f6b531edb5
+  languageName: node
+  linkType: hard
+
 "@gerrit0/mini-shiki@npm:^3.23.0":
   version: 3.23.0
   resolution: "@gerrit0/mini-shiki@npm:3.23.0"
@@ -1633,6 +1654,9 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@minerender/site@workspace:apps/site"
   dependencies:
+    "@fontsource-variable/bricolage-grotesque": "npm:^5.3.0"
+    "@fontsource/ibm-plex-mono": "npm:^5.3.0"
+    "@fontsource/ibm-plex-sans": "npm:^5.3.0"
     "@types/three": "npm:~0.186.0"
     minerender: "workspace:*"
     puppeteer-core: "npm:^23.11.1"

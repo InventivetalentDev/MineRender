@@ -46,4 +46,4 @@ V2 files under any of these V1 paths are never served. Add the route for a V1 pa
 
 ## Design notes
 
-Fonts: Bricolage Grotesque for headings, IBM Plex Sans for text, IBM Plex Mono for code. Colours come from the subject (stone, paper, ink, moss, sprout, loam) and are defined once as tokens at the top of `src/style.css`, with a dark variant. The hero stage is the only element with a hard offset shadow; everything else uses hairlines.
+Fonts: Bricolage Grotesque for headings, IBM Plex Sans for text, IBM Plex Mono for code. They come from `@fontsource` packages, imported in `src/fonts.css`. Colours come from the subject (stone, paper, ink, moss, sprout, loam) and are defined once as tokens at the top of `src/style.css`, with a dark variant. The hero stage is the only element with a hard offset shadow; everything else uses hairlines.
