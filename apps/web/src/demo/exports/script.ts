@@ -6,6 +6,7 @@ import { input, note } from "../../playground/controls";
 interface ExportScene { tint: string; }
 const app = new Playground<ExportScene>({
     title: "Exports",
+    openExport: true,
     defaults: { tint: "#91bd59" },
     renderer: { camera: { position: [85, 65, 100] } },
     async load(ctx, state) {
@@ -40,7 +41,7 @@ const png = renderer.toImage();
 const gltf = await MineRender.SceneExporter.toGLTF(renderer.scene);\n`;
     }
 });
-note(app.controls, "Two instanced stone blocks and a tinted grass block: instance placements and vertex tints in the 3D formats. Use Export below.");
+note(app.controls, "Two instanced stone blocks and a tinted grass block: instance placements and vertex tints in the 3D formats. Download them from Export below.");
 const tint = input(app.controls, "Grass tint", app.state.tint, "color");
 tint.addEventListener("change", () => { void app.update({ tint: tint.value }); });
 void app.start();

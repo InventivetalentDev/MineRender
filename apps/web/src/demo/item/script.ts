@@ -147,6 +147,8 @@ button(itemGroup, "Load", () => void app.update({ item: itemInput.value.trim() }
 note(itemGroup, "minecraft:apple loads the item definition; minecraft:item/apple or minecraft:block/stone loads that model file.");
 const preview = select(itemGroup, "Preview", [["model", "Model"], ["slot", "Inventory slot"]], app.state.preview);
 preview.id = "item-preview";
+const modelPathNote = note(itemGroup, "Model paths load the model file directly: inventory slots, counts, components, properties, and references need an item ID.");
+modelPathNote.hidden = true;
 preview.addEventListener("change", async () => {
     const previous = app.renderer;
     await app.update({ preview: preview.value as ItemSettings["preview"] });
@@ -491,6 +493,10 @@ function syncComponentColors(state: ItemSettings, potions: string[], potionColor
 
 function syncStateControls(state: ItemSettings, items: string[], inherited: Record<string, unknown>, potions: string[], potionColor?: number): void {
     stackState = state;
+    const direct = isModelPath(state.item);
+    stackGroup.hidden = propertiesGroup.hidden = referencesGroup.hidden = direct;
+    preview.querySelector<HTMLOptionElement>('option[value="slot"]')!.disabled = direct;
+    modelPathNote.hidden = !direct;
     profileGuard.sync(state);
     const profile = state.components.profile ?? state.components["minecraft:profile"];
     profileGroup.hidden = !["player_head", "minecraft:player_head"].includes(state.item) && profile === undefined;

@@ -60,8 +60,8 @@ const app = new Playground<SkinState>({
     },
     renderer: { camera: { near: 1, far: 2000, position: [50, 35, 50] } },
     presets: {
-        wave: { label: "Waving", state: { pose: "wave" } },
-        walk: { label: "Walking", state: { pose: "walk" } },
+        wave: { label: "Waving pose", state: { pose: "wave" } },
+        walk: { label: "Walking pose", state: { pose: "walk" } },
         base: { label: "Base layer only", state: { hiddenOverlays: [...overlays] } },
         diamond: { label: "Diamond armor", state: { armor: { head: "diamond", chest: "diamond", legs: "diamond", feet: "diamond" } } },
         trimmed: {
@@ -163,16 +163,16 @@ app.controls.innerHTML = `
         <label><input id="skin-upside-down" type="checkbox"> Upside down</label>
         <p class="control-note">Minecraft shows ears only for deadmau5, and turns players named Dinnerbone or Grumm upside down.</p>
     </fieldset>
+    <fieldset><legend>Pose</legend>
+        <select id="skin-pose" aria-label="Pose"><option value="neutral">Neutral</option><option value="wave">Wave</option><option value="walk">Walk</option><option value="arms">Arms out</option></select>
+        <p class="control-note">Left and right are the player's own. Use the inspector for individual parts.</p>
+    </fieldset>
     <fieldset><legend>Cape</legend>
         <label for="cape-input">Player name, UUID, or PNG URL</label><input id="cape-input" type="text" autocomplete="off" placeholder="None">
         <label for="cape-file">Local PNG</label><input id="cape-file" type="file" accept="image/png,.png">
         <label for="cape-type">Layout</label>
         <select id="cape-type"><option value="minecraft">Minecraft</option><option value="optifine">OptiFine</option><option value="labymod">LabyMod</option></select>
         <button id="cape-clear" type="button">Remove cape</button>
-    </fieldset>
-    <fieldset><legend>Pose</legend>
-        <select id="skin-pose" aria-label="Pose"><option value="neutral">Neutral</option><option value="wave">Wave</option><option value="walk">Walk</option><option value="arms">Arms out</option></select>
-        <p class="control-note">Left and right are the player's own. Use the inspector for individual parts.</p>
     </fieldset>
     <fieldset><legend>Armor</legend>
         ${slots.map(slot => `<label for="armor-${slot}">${titleCase(slot)}</label>
