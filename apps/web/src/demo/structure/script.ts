@@ -34,6 +34,7 @@ const defaults: WorldState = {
     sectionMeshing: false, renderEntities: false, maxAtlasSize: 2048, workload: { ...defaultWorkload }, edits: []
 };
 let localFile: { name: string; bytes: Uint8Array } | undefined;
+let filePick = 0;
 let activeWorld: MineRenderWorld<boolean> | undefined;
 let suggestionsGeneration = 0;
 let suggestionsKey = "";
@@ -271,8 +272,12 @@ document.getElementById("structure-load")!.addEventListener("click", () => guard
 input("structure-file").addEventListener("change", () => guard(async () => {
     const file = input("structure-file").files?.[0];
     if (!file) return;
-    localFile = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-    await updateAndFit({ source: "file", fileName: file.name, chunk: "", edits: [] });
+    const pick = ++filePick;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (pick !== filePick) return;
+    const reattach = app.state.source === "file" && app.state.fileName === file.name && localFile?.name !== file.name;
+    localFile = { name: file.name, bytes };
+    await updateAndFit(reattach ? { source: "file", fileName: file.name } : { source: "file", fileName: file.name, chunk: "", edits: [] });
 }));
 select("chunk-input").addEventListener("change", () => guard(() => updateAndFit({ chunk: select("chunk-input").value, edits: [] })));
 input("section-meshing").addEventListener("change", () => guard(() => app.update({ sectionMeshing: input("section-meshing").checked })));

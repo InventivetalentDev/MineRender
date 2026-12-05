@@ -38,6 +38,8 @@ const windmill = formatJson({
 });
 const defaults: CustomSettings = { ...modelDefaults, json: windmill, namespace: "minecraft", display: "" };
 let revision = 0;
+let shownJson: string | undefined;
+let shownNamespace: string | undefined;
 
 const app = new Playground<CustomSettings>({
     title: "Custom model",
@@ -109,9 +111,13 @@ async function load(ctx: DemoContext, state: CustomSettings): Promise<DemoConten
     return {
         object: visual,
         bounds: new Box3().setFromObject(visual),
-        activate() {
-            json.value = state.json;
-            namespace.value = state.namespace;
+        activate({ replaced }) {
+            if (replaced || state.json !== shownJson || state.namespace !== shownNamespace) {
+                json.value = state.json;
+                namespace.value = state.namespace;
+                shownJson = state.json;
+                shownNamespace = state.namespace;
+            }
             display.value = state.display;
             syncModelControls();
             selectModel(app, object);
