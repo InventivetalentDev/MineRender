@@ -411,7 +411,14 @@ element("sample").addEventListener("click", () => runChange(async () => {
 }));
 select("dimension").addEventListener("change", () => {
     const id = select("dimension").value;
-    runChange(() => openDimension(id));
+    runChange(async () => {
+        try { await openDimension(id); }
+        catch (error) {
+            const shown = [...dimensions].find(([, value]) => value === active?.dimension)?.[0];
+            if (shown) select("dimension").value = shown;
+            throw error;
+        }
+    });
 });
 select("load-radius").addEventListener("change", () => runChange(() => replaceSource(active!)));
 input("saved-lighting").addEventListener("change", () => runChange(() => replaceSource(active!)));

@@ -30,6 +30,7 @@ const defaults: EntityState = {
     entity: "bat", selection: "auto", layers: ["main"], when: [], tints: {}, textures: {}, flip: "dataset",
     wireframe: false, hiddenParts: [], animations: [], weights: {}, playing: false, time: 0, speed: 1, loop: true
 };
+let shownLayers: string[] = ["main"];
 let activeEntity: EntityObject | undefined;
 let activeCurrent: (() => boolean) | undefined;
 let activeParts: { key: string, object: Object3D }[] = [];
@@ -222,6 +223,7 @@ function buildControls(state: EntityState, layers: string[], passes: EntityModel
     input("entity-wireframe").checked = state.wireframe;
     const manual = state.selection === "manual";
     const drawnLayers = Object.keys(model.layers ?? { main: model }).map(name => name.split("#")[0]);
+    if (!manual) shownLayers = [...new Set(drawnLayers)];
     const layerField = document.getElementById("entity-layers") as HTMLFieldSetElement;
     layerField.disabled = !manual;
     layerField.querySelector("div")!.replaceChildren(...layers.map(layer => checkbox(layer, (manual ? state.layers : drawnLayers).includes(layer), checked => {
@@ -376,7 +378,11 @@ function createPlayback(object: EntityObject, animations: Record<string, EntityA
 
 input("entity-input").value = app.state.entity;
 input("entity-input").addEventListener("change", () => update({ ...defaults, entity: input("entity-input").value.trim() }));
-select("entity-selection").addEventListener("change", () => update({ selection: select("entity-selection").value as EntityState["selection"] }));
+select("entity-selection").addEventListener("change", () => {
+    const selection = select("entity-selection").value as EntityState["selection"];
+    if (selection === "manual") update({ selection, layers: [...shownLayers] });
+    else update({ selection });
+});
 select("entity-flip").addEventListener("change", () => update({ flip: select("entity-flip").value as EntityState["flip"] }));
 input("entity-wireframe").addEventListener("change", () => update({ wireframe: input("entity-wireframe").checked }));
 select("entity-animation").addEventListener("change", () => {

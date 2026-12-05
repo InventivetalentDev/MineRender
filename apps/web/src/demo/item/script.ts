@@ -31,6 +31,15 @@ const shulkerItems: Array<[string, string]> = [
 const statueItems: Array<[string, string]> = ["copper", "exposed_copper", "weathered_copper", "oxidized_copper"].flatMap(stage =>
     ["", "waxed_"].map(wax => [`minecraft:${wax}${stage}_golem_statue`, `${wax}${stage}`.replace(/_/g, " ").replace(/^./, letter => letter.toUpperCase())] as [string, string]));
 const statuePoses = ["standing", "sitting", "running", "star"];
+const propertyLabels: Record<string, string> = {
+    "minecraft:time": "Clock time (0–1)",
+    "minecraft:compass": "Compass direction (0–1)",
+    "minecraft:use_duration": "Use duration (ticks)",
+    "minecraft:using_item": "Using item",
+    "minecraft:charge_type": "Crossbow charge (none, arrow, rocket)",
+    "minecraft:context_dimension": "Dimension",
+    "minecraft:bundle/has_selected_item": "Bundle has a selected item"
+};
 const guiView: Partial<ViewSettings> = {
     projection: "orthographic", antialias: false, camera: { position: [0, 0, 100], target: [0, 0, 0], zoom: 24 }
 };
@@ -347,6 +356,7 @@ button(addReference, "Add reference", () => {
 });
 const syncModelControls = modelControls(app);
 const modelOptionsGroup = Array.from(app.controls.querySelectorAll("fieldset")).find(group => group.querySelector("legend")?.textContent === "Model options")!;
+itemGroup.after(propertiesGroup);
 syncModelControls();
 
 function itemControlGuard(controls: HTMLFieldSetElement, keys: Array<keyof ItemSettings> = ["item", "components"]) {
@@ -528,8 +538,10 @@ function syncStateControls(state: ItemSettings, items: string[], inherited: Reco
     propertyEntries.replaceChildren();
     for (const [id, value] of Object.entries(state.properties)) {
         const row = document.createElement("div");
-        const control = typeof value === "boolean" ? select(row, id, [["false", "False"], ["true", "True"]], String(value))
-            : input(row, id, value, typeof value === "number" ? "number" : "text");
+        const label = propertyLabels[stateId(id)];
+        const title = label ? `${label} · ${id}` : id;
+        const control = typeof value === "boolean" ? select(row, title, [["false", "False"], ["true", "True"]], String(value))
+            : input(row, title, value, typeof value === "number" ? "number" : "text");
         if (typeof value === "number") (control as HTMLInputElement).step = "any";
         control.dataset.itemProperty = id;
         control.addEventListener("change", () => {

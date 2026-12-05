@@ -270,8 +270,9 @@ document.getElementById("structure-load")!.addEventListener("click", () => guard
 input("structure-file").addEventListener("change", () => guard(async () => {
     const file = input("structure-file").files?.[0];
     if (!file) return;
+    const reattach = app.state.source === "file" && app.state.fileName === file.name && localFile?.name !== file.name;
     localFile = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-    await updateAndFit({ source: "file", fileName: file.name, chunk: "", edits: [] });
+    await updateAndFit(reattach ? { source: "file", fileName: file.name } : { source: "file", fileName: file.name, chunk: "", edits: [] });
 }));
 select("chunk-input").addEventListener("change", () => guard(() => updateAndFit({ chunk: select("chunk-input").value, edits: [] })));
 input("section-meshing").addEventListener("change", () => guard(() => app.update({ sectionMeshing: input("section-meshing").checked })));

@@ -137,6 +137,8 @@ export class Playground<S extends object> {
         panel.append(home, title, this.status);
         if (options.presets) {
             const presets = options.presets;
+            const presetViewKeys = new Set(Object.values(presets)
+                .flatMap(({ view }) => Object.keys(view ?? {}) as (keyof ViewSettings)[]).filter(key => key !== "camera"));
             const picker = select(panel, "Preset", [["", "Choose a preset…"], ...Object.entries(presets).map(([key, value]): [string, string] => [key, value.label])], "");
             this.presetPicker = picker;
             picker.addEventListener("change", () => {
@@ -148,10 +150,9 @@ export class Playground<S extends object> {
                 this.preset = picker.value;
                 this.config.content = { ...clone(options.defaults), ...clone(chosen.state) };
                 delete this.config.view.camera;
-                if (chosen.view) {
-                    Object.assign(this.config.view, clone(chosen.view));
-                    this.renderSettings();
-                }
+                for (const key of presetViewKeys) Object.assign(this.config.view, { [key]: this.defaults.view[key] });
+                if (chosen.view) Object.assign(this.config.view, clone(chosen.view));
+                if (presetViewKeys.size || chosen.view) this.renderSettings();
                 void this.reload(false);
             });
         }
