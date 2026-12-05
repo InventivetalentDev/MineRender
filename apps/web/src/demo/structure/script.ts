@@ -26,7 +26,7 @@ interface WorldState {
 }
 
 const presetInfo: Record<string, string> = {
-    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Click Remove under Edit a block below to look inside.",
+    culling: "A 4×3×3 stone block straddling the chunk border at X=16, next to glass and a slab. Faces between touching blocks are culled even across the border, so the triangle count below stays low. Click Remove under Edit a block below, at 16, 1, 1, to look inside.",
     fluids: "Water levels 0–7 and lava levels 0–6 on a stone floor, plus a waterlogged slab, seagrass, a bubble column, and kelp."
 };
 const defaults: WorldState = {
@@ -34,6 +34,7 @@ const defaults: WorldState = {
     sectionMeshing: false, renderEntities: false, maxAtlasSize: 2048, workload: { ...defaultWorkload }, edits: []
 };
 let localFile: { name: string; bytes: Uint8Array } | undefined;
+let filePick = 0;
 let activeWorld: MineRenderWorld<boolean> | undefined;
 let suggestionsGeneration = 0;
 let suggestionsKey = "";
@@ -134,7 +135,8 @@ const app = new Playground<WorldState>({
                 window["world"] = world;
                 syncControls(chunks, selectedChunk);
                 const source = `${state.source}:${state.preset}`;
-                if (state.source !== "empty" && source !== shownSource) {
+                if (state.source === "empty") shownSource = "";
+                else if (source !== shownSource) {
                     shownSource = source;
                     (document.getElementById("structure-section") as HTMLDetailsElement).open = state.source === "builtin" || state.source === "file";
                     (document.getElementById("random-section") as HTMLDetailsElement).open = state.source === "workload";
@@ -157,7 +159,7 @@ const app = new Playground<WorldState>({
 app.controls.innerHTML = `
     <p id="world-result" class="control-note"></p>
     <p id="world-note" class="control-note"></p>
-    <details id="structure-section"><summary>Structure</summary>
+    <details id="structure-section" open><summary>Structure</summary>
         <label>Namespace<input id="structure-namespace" value="minecraft"></label>
         <label>Built-in structure<input id="structure-name" value="end_city/ship" list="structure-suggestions"></label>
         <datalist id="structure-suggestions"></datalist>
@@ -272,8 +274,11 @@ document.getElementById("structure-load")!.addEventListener("click", () => guard
 input("structure-file").addEventListener("change", () => guard(async () => {
     const file = input("structure-file").files?.[0];
     if (!file) return;
+    const pick = ++filePick;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (pick !== filePick) return;
     const reattach = app.state.source === "file" && app.state.fileName === file.name && localFile?.name !== file.name;
-    localFile = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    localFile = { name: file.name, bytes };
     await updateAndFit(reattach ? { source: "file", fileName: file.name } : { source: "file", fileName: file.name, chunk: "", edits: [] });
 }));
 select("chunk-input").addEventListener("change", () => guard(() => updateAndFit({ chunk: select("chunk-input").value, edits: [] })));

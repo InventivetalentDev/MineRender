@@ -22,8 +22,11 @@ export interface DemoContent {
     bounds?: Box3;
     /** Custom camera framing; replaces the default bounds-based fit. */
     fit?: () => void;
-    /** Runs after this preview becomes visible: sync page controls to the loaded state. */
-    activate?: () => void;
+    /**
+     * Runs after this preview becomes visible to sync page controls to the loaded state.
+     * `replaced` is true when a preset, Import JSON, or Reset everything replaced the whole configuration.
+     */
+    activate?: (options: { replaced: boolean }) => void;
     /** Runs when a later load failed and this preview was kept; defaults to `activate`. */
     restore?: () => void;
     dispose?: () => void | Promise<void>;
@@ -75,6 +78,7 @@ export class Playground<S extends object> {
     private preset = "";
     private committedPreset = "";
     private presetPicker?: HTMLSelectElement;
+    private viewInputs: Partial<Record<keyof ViewSettings, HTMLInputElement | HTMLSelectElement>> = {};
     private objectScopeOption?: HTMLOptionElement;
     private active?: Preview;
     private generation = 0;
@@ -155,8 +159,17 @@ export class Playground<S extends object> {
                 delete this.config.view.camera;
                 for (const key of presetViewKeys) Object.assign(this.config.view, { [key]: this.defaults.view[key] });
                 if (chosen.view) Object.assign(this.config.view, clone(chosen.view));
-                if (presetViewKeys.size || chosen.view) this.renderSettings();
-                void this.reload(false);
+                const viewKeys = new Set([...presetViewKeys, ...Object.keys(chosen.view ?? {}) as (keyof ViewSettings)[]]);
+                for (const key of viewKeys) {
+                    if (key === "camera") continue;
+                    const control = this.viewInputs[key];
+                    if (control instanceof HTMLInputElement && control.type === "checkbox") {
+                        control.checked = Boolean(this.config.view[key]);
+                    } else if (control) {
+                        control.value = String(this.config.view[key]);
+                    }
+                }
+                void this.reload(false, true);
             });
         }
         const heading = (text: string) => {
@@ -233,7 +246,7 @@ export class Playground<S extends object> {
         this.status.classList.toggle("error", error);
     }
 
-    reload(preserveCamera = true): Promise<void> {
+    reload(preserveCamera = true, replaced = false): Promise<void> {
         if (this.disposed) return Promise.resolve();
         if (preserveCamera) this.captureCamera();
         const id = ++this.generation;
@@ -286,8 +299,8 @@ export class Playground<S extends object> {
                 if (preview.content.object) preview.inspector.selectObject(preview.content.object);
                 if (config.view.camera) this.restoreCamera(config.view.camera);
                 else this.fit();
-                preview.content.activate?.();
-                this.syncExportScope();
+                preview.content.activate?.({ replaced });
+                this.syncExportScope(true);
                 this.committed = clone(this.config);
                 this.committedPreset = preset;
                 if (this.presetPicker) this.presetPicker.value = preset;
@@ -310,17 +323,17 @@ export class Playground<S extends object> {
                     await this.release(preview);
                 }
                 if (id === this.generation) {
+                    if (this.presetPicker) this.presetPicker.value = this.committedPreset;
                     if (this.active && this.committed) {
                         this.config = clone(this.committed);
                         this.preset = this.committedPreset;
-                        if (this.presetPicker) this.presetPicker.value = this.committedPreset;
                         this.zip = this.committedZip;
                         await this.applyAssets(this.config.assets, this.zip);
                         this.renderSettings();
                         const content = this.active.content;
-                        try { (content.restore ?? content.activate)?.(); }
+                        try { (content.restore ?? content.activate)?.({ replaced: false }); }
                         catch (restoreError) { console.error("Could not restore controls", restoreError); }
-                        this.syncExportScope();
+                        this.syncExportScope(true);
                     }
                     this.report(`${this.message(error)}${this.active ? " Previous preview kept." : ""}`, true);
                 }
@@ -449,11 +462,13 @@ export class Playground<S extends object> {
     }
 
     private renderSettings(): void {
+        this.viewInputs = {};
         this.viewSettings.replaceChildren();
         this.outputSettings.replaceChildren();
         const renderer = section(this.viewSettings, "Renderer and camera");
         const v = this.config.view;
         const projection = select(renderer, "Projection", ["perspective", "orthographic"], v.projection);
+        this.viewInputs.projection = projection;
         const numeric: Array<[keyof ViewSettings, string, number, number, number]> = [
             ["fov", "Field of view", 1, 175, 1], ["near", "Near plane", 0.01, 100000, 0.1], ["far", "Far plane", 1, 1000000, 100],
             ["pixelRatio", "Pixel ratio", 0.25, 4, 0.25], ["fpsLimit", "FPS limit (0 = uncapped)", 0, 240, 1]
@@ -467,6 +482,7 @@ export class Playground<S extends object> {
             ["antialias", "Antialiasing"], ["composer", "Postprocessing composer"], ["renderAlways", "Render continuously"],
             ["grid", "Grid"], ["axes", "Axes"], ["stats", "Scene statistics"]
         ] as const).map(([key, title]) => ({ key, control: checkbox(renderer, title, v[key]) }));
+        for (const { key, control } of [...numbers, ...toggles]) this.viewInputs[key] = control;
         button(renderer, "Apply renderer settings", async () => {
             const candidate = clone(this.config);
             candidate.view.projection = projection.value as ViewSettings["projection"];
@@ -481,6 +497,7 @@ export class Playground<S extends object> {
             } catch (error) { this.report(this.message(error), true); }
         });
         const background = select(renderer, "Background", [["transparent", "Transparent"], ["#ffffff", "White"], ["#20242b", "Dark"], ["#87ceeb", "Sky blue"]], v.background);
+        this.viewInputs.background = background;
         background.addEventListener("change", () => {
             this.config.view.background = background.value;
             if (this.committed) this.committed.view.background = background.value;
@@ -553,7 +570,7 @@ export class Playground<S extends object> {
                 this.config = readConfig(text, this.defaults);
                 this.preset = "";
                 this.renderSettings();
-                await this.reload(false);
+                await this.reload(false, true);
             } catch (error) {
                 this.report(`Could not import configuration: ${this.message(error)}`, true);
             }
@@ -565,7 +582,7 @@ export class Playground<S extends object> {
             this.paused = false;
             history.replaceState(null, "", location.pathname);
             this.renderSettings();
-            await this.reload(false);
+            await this.reload(false, true);
         });
     }
 
@@ -647,14 +664,14 @@ export class Playground<S extends object> {
         });
         const cancelButton = button(parent, "Cancel recording", () => recording?.abort());
         cancelButton.hidden = true;
-        this.syncExportScope();
+        this.syncExportScope(false);
     }
 
-    private syncExportScope(): void {
+    private syncExportScope(normalize: boolean): void {
         const option = this.objectScopeOption;
         if (!option || !this.active) return;
         option.disabled = !this.active.content.object;
-        if (option.disabled && this.config.output.scope === "object") {
+        if (normalize && option.disabled && this.config.output.scope === "object") {
             this.config.output.scope = "scene";
             option.closest("select")!.value = "scene";
         }

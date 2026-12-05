@@ -111,13 +111,11 @@ async function load(ctx: DemoContext, state: CustomSettings): Promise<DemoConten
     return {
         object: visual,
         bounds: new Box3().setFromObject(visual),
-        activate() {
-            if (state.json !== shownJson) {
+        activate({ replaced }) {
+            if (replaced || state.json !== shownJson || state.namespace !== shownNamespace) {
                 json.value = state.json;
-                shownJson = state.json;
-            }
-            if (state.namespace !== shownNamespace) {
                 namespace.value = state.namespace;
+                shownJson = state.json;
                 shownNamespace = state.namespace;
             }
             display.value = state.display;
