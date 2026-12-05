@@ -73,7 +73,6 @@ const app = new Playground<GuiState>({
 
 app.controls.innerHTML = `
     <label>Layout<select id="gui-mode"><option value="chest">Chest</option><option value="shaped">Shaped recipe</option><option value="shapeless">Shapeless recipe</option><option value="bossbar">Boss bar</option><option value="book">Book</option><option value="tooltip">Tooltip</option><option value="custom">Custom layers</option></select></label>
-    <label>Scale<select id="gui-scale"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
     <fieldset id="chest-editor"><legend>Chest slot</legend>
         <label>Slot (0–53)<input id="slot-index" type="number" min="0" max="53" value="0"></label>
         <label>Item ID (empty clears the slot)<input id="slot-item" placeholder="minecraft:apple"></label>
@@ -124,6 +123,9 @@ app.controls.innerHTML = `
         <div class="playground-actions"><button id="json-import" type="button">Apply JSON</button><button id="json-export" type="button">Download JSON</button></div>
         <label>Import JSON file<input id="json-file" type="file" accept=".json,application/json"></label>
     </details>`;
+
+app.viewControls.innerHTML = `
+    <label>Scale<select id="gui-scale"><option value="fit">Fit</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>`;
 
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const select = (id: string) => document.getElementById(id) as HTMLSelectElement;

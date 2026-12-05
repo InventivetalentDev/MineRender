@@ -64,9 +64,12 @@ interface ResourcePack {
  */
 export class Playground<S extends object> {
     readonly controls: HTMLElement;
+    /** Page-specific rendering options, shown under View & assets. */
+    readonly viewControls: HTMLElement;
     readonly status: HTMLElement;
     private readonly viewport: HTMLElement;
-    private readonly settings: HTMLElement;
+    private readonly viewSettings: HTMLElement;
+    private readonly outputSettings: HTMLElement;
     private readonly inspectorHost: HTMLElement;
     private readonly stats: HTMLElement;
     private readonly defaults: PlaygroundConfig<S>;
@@ -169,11 +172,26 @@ export class Playground<S extends object> {
                 void this.reload(false, true);
             });
         }
-        this.controls = section(panel, "Content", true);
-        this.settings = document.createElement("div");
-        panel.append(this.settings);
+        const heading = (text: string) => {
+            const h = document.createElement("h2");
+            h.className = "playground-group";
+            h.textContent = text;
+            panel.append(h);
+        };
+        heading("Scene");
+        this.controls = document.createElement("div");
+        this.controls.className = "control-section";
+        panel.append(this.controls);
+        heading("View & assets");
+        this.viewControls = document.createElement("div");
+        this.viewControls.className = "control-section";
+        this.viewSettings = document.createElement("div");
+        panel.append(this.viewControls, this.viewSettings);
         this.inspectorHost = section(panel, "Inspector");
         note(this.inspectorHost, "Ctrl/Cmd+click the preview to inspect a part.");
+        heading("Export & share");
+        this.outputSettings = document.createElement("div");
+        panel.append(this.outputSettings);
         this.stats = document.createElement("output");
         this.stats.className = "playground-stats";
         panel.append(this.stats);
@@ -445,8 +463,9 @@ export class Playground<S extends object> {
 
     private renderSettings(): void {
         this.viewInputs = {};
-        this.settings.replaceChildren();
-        const renderer = section(this.settings, "Renderer and camera");
+        this.viewSettings.replaceChildren();
+        this.outputSettings.replaceChildren();
+        const renderer = section(this.viewSettings, "Renderer and camera");
         const v = this.config.view;
         const projection = select(renderer, "Projection", ["perspective", "orthographic"], v.projection);
         this.viewInputs.projection = projection;
@@ -495,7 +514,7 @@ export class Playground<S extends object> {
             pause.textContent = this.paused ? "Resume rendering" : "Pause rendering";
         });
 
-        const assets = section(this.settings, "Assets");
+        const assets = section(this.viewSettings, "Assets");
         const version = input(assets, "Minecraft version", this.config.assets.version);
         const root = input(assets, "Hosted asset root (optional)", this.config.assets.root, "url");
         button(assets, "Apply asset sources", async () => {
@@ -535,7 +554,7 @@ export class Playground<S extends object> {
         }
 
         this.exportControls();
-        const share = section(this.settings, "Share");
+        const share = section(this.outputSettings, "Share");
         note(share, "Links and JSON files keep the settings and camera. Local files must be selected again.");
         button(share, "Copy link", () => this.copy(this.shareUrl()));
         button(share, "Copy code", () => this.copy(this.code()));
@@ -568,7 +587,7 @@ export class Playground<S extends object> {
     }
 
     private exportControls(): void {
-        const parent = section(this.settings, "Export", this.options.openExport ?? false);
+        const parent = section(this.outputSettings, "Export", this.options.openExport ?? false);
         const o = this.config.output;
         const format = select(parent, "Format", [["png", "PNG image"], ["jpeg", "JPEG image"], ["video", "Video"], ["obj", "OBJ"], ["ply", "PLY"], ["gltf", "glTF"], ["glb", "GLB"]], o.format);
         const trim = checkbox(parent, "Trim transparent borders", o.trim);

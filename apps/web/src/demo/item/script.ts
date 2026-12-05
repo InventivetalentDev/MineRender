@@ -355,7 +355,7 @@ button(addReference, "Add reference", () => {
     } catch (error) { app.report((error as Error).message, true); }
 });
 const syncModelControls = modelControls(app);
-const modelOptionsGroup = Array.from(app.controls.querySelectorAll("fieldset")).find(group => group.querySelector("legend")?.textContent === "Model options")!;
+const modelOptionsGroup = Array.from(app.viewControls.querySelectorAll("fieldset")).find(group => group.querySelector("legend")?.textContent === "Model options")!;
 itemGroup.after(propertiesGroup);
 syncModelControls();
 
