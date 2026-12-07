@@ -33,6 +33,22 @@ The option defaults to `false`. It needs the `EXT_clip_control` WebGL extension;
 
 three.js corrects ordinary materials for reversed depth, but your own materials need care with two settings. three.js swaps `EqualDepth` with `NotEqualDepth`, and `AlwaysDepth` with `NeverDepth`. It also flips the sign of `polygonOffsetFactor` but not of `polygonOffsetUnits`. Do not use the renderer's camera with another renderer that has standard depth.
 
+Box faces in one plane flicker too, such as two legs side by side or a sleeve over an arm. `EntityObject`, worn armor and `SkinObject` move such faces apart automatically. For boxes you build yourself, call `separateCoplanarBoxes` with each box's corners and its transform relative to the model root, in draw order, and build each mesh from the returned corners:
+
+```ts
+import { separateCoplanarBoxes } from "minerender";
+
+root.updateMatrixWorld(true);
+const inverse = root.matrixWorld.clone().invert();
+const boxes = meshes.map(mesh => ({
+    from: mesh.userData.from, to: mesh.userData.to,
+    matrix: inverse.clone().multiply(mesh.matrixWorld)
+}));
+separateCoplanarBoxes(boxes).forEach(({ from, to }, index) => rebuildBox(meshes[index], from, to));
+```
+
+Later boxes end up in front, and faces move 0.002 model units at a time, at most 0.1. The function only sees the transforms passed in, usually the rest pose, so faces that meet only during an animation can still flicker. For transparent materials, keep the original box center in `geometry.boundingSphere`, because three.js sorts transparent meshes by it.
+
 With antialiasing, pixels on a face's edge can sample the texture just outside the face's rectangle, which draws thin outlines from neighbouring texture regions. MineRender's own objects prevent this. For your own meshes, add each face's rectangle to the geometry and patch the material:
 
 ```ts
