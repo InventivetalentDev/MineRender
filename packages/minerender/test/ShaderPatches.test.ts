@@ -1,5 +1,5 @@
 import test from "ava";
-import { MeshBasicMaterial, ShaderLib, Texture } from "three";
+import { MeshBasicMaterial, MeshLambertMaterial, MeshMatcapMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, ShaderLib, Texture } from "three";
 import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { Materials } from "../src/Materials";
 import { EndPortalObject } from "../src/model/block/scene/EndPortalObject";
@@ -7,8 +7,8 @@ import { SpecialItems } from "../src/model/SpecialItems";
 
 const canvas = {} as HTMLCanvasElement;
 
-function patched(material: Material): { vertexShader: string; fragmentShader: string } {
-    const shader = { ...ShaderLib.basic, uniforms: {} } as unknown as WebGLProgramParametersWithUniforms;
+function patched(material: Material, library: keyof typeof ShaderLib = "basic"): { vertexShader: string; fragmentShader: string } {
+    const shader = { ...ShaderLib[library], uniforms: {} } as unknown as WebGLProgramParametersWithUniforms;
     material.onBeforeCompile(shader, {} as WebGLRenderer);
     return shader;
 }
@@ -38,4 +38,18 @@ test("every onBeforeCompile patch still finds its target in three's basic materi
     const portal = patched(materials.portal);
     t.true(portal.vertexShader.includes("varying vec4 vScreen;") && portal.vertexShader.includes("vScreen = gl_Position;"));
     t.true(portal.fragmentShader.includes("uniform mat3 endLayers[15];") && portal.fragmentShader.includes("diffuseColor.rgb = sRGBTransferEOTF("));
+});
+
+test("bounded UVs patch the shaders of lit materials too", t => {
+    const materials = {
+        lambert: new MeshLambertMaterial(), phong: new MeshPhongMaterial(), standard: new MeshStandardMaterial(),
+        physical: new MeshPhysicalMaterial(), toon: new MeshToonMaterial(), matcap: new MeshMatcapMaterial()
+    } as const;
+    t.teardown(() => Object.values(materials).forEach(material => material.dispose()));
+    for (const [library, material] of Object.entries(materials)) {
+        const shader = patched(Materials.boundUvs(material), library as keyof typeof ShaderLib);
+        t.true(shader.vertexShader.includes("attribute vec4 uvBounds;") && shader.vertexShader.includes("vUvBounds = uvBounds;"), library);
+        t.true(shader.fragmentShader.includes("flat in vec4 vUvBounds;"), library);
+        t.true(shader.fragmentShader.includes("texture2D( map, clamp( vMapUv, vUvBounds.xy + uvInset, vUvBounds.zw - uvInset ) )"), library);
+    }
 });

@@ -33,6 +33,17 @@ The option defaults to `false`. It needs the `EXT_clip_control` WebGL extension;
 
 three.js corrects ordinary materials for reversed depth, but your own materials need care with two settings. three.js swaps `EqualDepth` with `NotEqualDepth`, and `AlwaysDepth` with `NeverDepth`. It also flips the sign of `polygonOffsetFactor` but not of `polygonOffsetUnits`. Do not use the renderer's camera with another renderer that has standard depth.
 
+With antialiasing, pixels on a face's edge can sample the texture just outside the face's rectangle, which draws thin outlines from neighbouring texture regions. MineRender's own objects prevent this. For your own meshes, add each face's rectangle to the geometry and patch the material:
+
+```ts
+import { Geometries, Materials } from "minerender";
+
+Geometries.addUvBounds(geometry); // faces of 4 consecutive vertices
+const material = Materials.boundUvs(new MeshLambertMaterial({ map: texture }));
+```
+
+`boundUvs` accepts basic, Lambert, Phong, standard, physical, toon and matcap materials. Leave it off for textures whose offset, repeat or rotation changes, such as scrolling or flipbook textures.
+
 ## Await initialization
 
 The `addModel`, `addBlock`, `addSkin`, `addEntity`, and `addGui` methods on [MineRenderScene](/api/index/classes/MineRenderScene) return promises. Await them before changing the returned object's parts or capturing an image. These methods wait for object initialization, including the required asset work.

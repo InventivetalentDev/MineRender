@@ -1,5 +1,5 @@
 import { MaterialKey, serializeMaterialKey } from "./cache/CacheKey";
-import { Color, ColorRepresentation, CustomBlending, DoubleSide, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, FrontSide, Material, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, ShaderChunk, ShaderMaterial } from "three";
+import { Color, ColorRepresentation, CustomBlending, DoubleSide, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, FrontSide, Material, MeshBasicMaterial, MeshLambertMaterial, MeshMatcapMaterial, MeshPhongMaterial, MeshStandardMaterial, MeshToonMaterial, ShaderChunk, ShaderMaterial } from "three";
 import { Textures } from "./texture/Textures";
 import { TextureLoader } from "./texture/TextureLoader";
 import { Caching } from "./cache/Caching";
@@ -143,11 +143,13 @@ export class Materials {
 
     /**
      * Keeps texture samples half a texel inside each face's `uvBounds` rectangle, as box geometry from `Geometries` carries it.
-     * Antialiasing samples pixels that a triangle only partly covers, which would otherwise read the neighbouring texture region.
-     * Not for scrolling textures: their offset moves samples outside the face on purpose. Runs after any shader patch the
-     * material already has; `clone()` drops both, so apply it again to a clone.
+     * `Geometries.addUvBounds` adds the rectangles to other geometry. Antialiasing samples pixels that a triangle only partly
+     * covers, which would otherwise read the neighbouring texture region. The rectangles are compared with the texture
+     * coordinates after the texture's offset, repeat and rotation, so use it only where those keep their defaults; scrolling and
+     * flipbook textures move samples outside the face on purpose. Runs after any shader patch the material already has;
+     * `clone()` drops both, so apply it again to a clone.
      */
-    public static boundUvs<T extends MeshBasicMaterial>(material: T): T {
+    public static boundUvs<T extends MeshBasicMaterial | MeshLambertMaterial | MeshPhongMaterial | MeshStandardMaterial | MeshToonMaterial | MeshMatcapMaterial>(material: T): T {
         const patch = material.onBeforeCompile, key = material.customProgramCacheKey();
         // Edits three's built-in shader text: a replace that finds nothing fails silently. test/ShaderPatches.test.ts checks every target.
         material.onBeforeCompile = (shader, renderer) => {
