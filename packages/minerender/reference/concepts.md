@@ -49,6 +49,17 @@ separateCoplanarBoxes(boxes).forEach(({ from, to }, index) => rebuildBox(meshes[
 
 Later boxes end up in front, and faces move 0.002 model units at a time, at most 0.1. The function only sees the transforms passed in, usually the rest pose, so faces that meet only during an animation can still flicker. For transparent materials, keep the original box center in `geometry.boundingSphere`, because three.js sorts transparent meshes by it.
 
+With antialiasing, pixels on a face's edge can sample the texture just outside the face's rectangle, which draws thin outlines from neighbouring texture regions. MineRender's own objects prevent this. For your own meshes, add each face's rectangle to the geometry and patch the material:
+
+```ts
+import { Geometries, Materials } from "minerender";
+
+Geometries.addUvBounds(geometry); // faces of 4 consecutive vertices
+const material = Materials.boundUvs(new MeshLambertMaterial({ map: texture }));
+```
+
+`boundUvs` accepts basic, Lambert, Phong, standard, physical, toon and matcap materials. Leave it off for textures whose offset, repeat or rotation changes, such as scrolling or flipbook textures.
+
 ## Await initialization
 
 The `addModel`, `addBlock`, `addSkin`, `addEntity`, and `addGui` methods on [MineRenderScene](/api/index/classes/MineRenderScene) return promises. Await them before changing the returned object's parts or capturing an image. These methods wait for object initialization, including the required asset work.
