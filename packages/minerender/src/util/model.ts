@@ -7,7 +7,7 @@ import { ElementRotation } from "../model/ModelElement";
 import type { BufferGeometry } from "three";
 import { Axis } from "../Axis";
 import { toRadians } from "./util";
-import { AxesHelper, Box3, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, Object3D, Quaternion, Vector3, Vector4 } from "three";
+import { AxesHelper, Box3, BoxGeometry, EdgesGeometry, Euler, LineBasicMaterial, LineSegments, Matrix4, Mesh, Object3D, Quaternion, Vector3, Vector4 } from "three";
 
 function rotateAboutPoint(obj: Object3D, point: Vector3, axis: Vector3, theta: number) {
     obj.position.sub(point); // remove the offset
@@ -17,7 +17,10 @@ function rotateAboutPoint(obj: Object3D, point: Vector3, axis: Vector3, theta: n
     obj.rotateOnAxis(axis, theta); // rotate the OBJECT
 }
 
-/** Rotates geometry in place around the element's origin. The supplied angle is in degrees. */
+/**
+ * Rotates geometry in place around the element's origin. The supplied angles are in degrees.
+ * Uses `axis` and `angle` when both are set, otherwise the multi-axis `x`, `y` and `z` fields.
+ */
 export function applyElementRotation(rotation: ElementRotation, geometry: BufferGeometry) {
     const origin = new Vector3(rotation.origin[0], rotation.origin[1], rotation.origin[2]);
     // origin.multiplyScalar(0.0625);
@@ -57,6 +60,13 @@ export function applyElementRotation(rotation: ElementRotation, geometry: Buffer
 
     // subtract origin
     geometry.translate(-origin.x, -origin.y, -origin.z);
+    if (rotation.axis === undefined || rotation.angle === undefined) {
+        // Minecraft 1.21.11+ multi-axis rotation: first X, then Y, then Z. Three's "ZYX" order applies X first.
+        const euler = new Euler(toRadians(rotation.x ?? 0), toRadians(rotation.y ?? 0), toRadians(rotation.z ?? 0), "ZYX");
+        geometry.applyMatrix4(new Matrix4().makeRotationFromEuler(euler));
+        geometry.translate(origin.x, origin.y, origin.z);
+        return;
+    }
     // apply rotation
     switch (rotation.axis) {
         case Axis.X:
