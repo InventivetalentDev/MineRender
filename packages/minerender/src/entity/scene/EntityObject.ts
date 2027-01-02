@@ -2,7 +2,7 @@ import { SceneObject } from "../../renderer/SceneObject";
 import { SceneObjectOptions } from "../../renderer/SceneObjectOptions";
 import { Caching } from "../../cache/Caching";
 import { merge } from "../../util/_internal/merge";
-import { Color, Object3D, Vector3 } from "three";
+import { BufferAttribute, Color, Object3D, Vector3 } from "three";
 import type { BufferGeometry, ColorRepresentation, Material, Mesh, MeshBasicMaterial } from "three";
 import { Ticker } from "../../Ticker";
 import { addWireframeToMesh } from "../../util/model";
@@ -295,6 +295,61 @@ export class EntityObject extends SceneObject {
         this.meshesCreated = true;
     }
 
+    /**
+     * A flat cube, such as an allay or vex wing, is often painted on one of its two faces only. Vanilla draws both faces
+     * without culling, so the painted one also shows from the other side. Each face gets a copy of the opposite face's
+     * texture on its own vertices, drawn before it: the triangles are identical, so the face itself stays in front and the
+     * opposite face shows through its transparent pixels, without z-fighting.
+     *
+     * @param axis - The flat axis: 0 for X (east/west faces), 1 for Y (up/down), 2 for Z (south/north), as in {@link CUBE_FACES}.
+     */
+    private static showFlatFacesThrough(geometry: BufferGeometry, axis: number) {
+        const index = Array.from(geometry.getIndex()!.array);
+        const position = geometry.getAttribute("position");
+        const names = Object.keys(geometry.attributes);
+        const values: Record<string, number[]> = Object.fromEntries(names.map(name => [name, []]));
+        const extra: number[] = [];
+        let next = position.count;
+        // Box geometry has four vertices per face, in CUBE_FACES order.
+        const faceOf = (vertex: number) => Math.floor(vertex / 4);
+        for (const [host, other] of [[axis * 2, axis * 2 + 1], [axis * 2 + 1, axis * 2]]) {
+            if (!index.some(vertex => faceOf(vertex) === host) || !index.some(vertex => faceOf(vertex) === other)) continue;
+            const copies = new Map<number, number>();
+            for (let vertex = host * 4; vertex < host * 4 + 4; vertex++) {
+                let match = -1;
+                for (let candidate = other * 4; candidate < other * 4 + 4; candidate++) {
+                    if (Math.abs(position.getX(vertex) - position.getX(candidate)) < 1e-6
+                        && Math.abs(position.getY(vertex) - position.getY(candidate)) < 1e-6
+                        && Math.abs(position.getZ(vertex) - position.getZ(candidate)) < 1e-6) match = candidate;
+                }
+                if (match < 0) return;
+                for (const name of names) {
+                    const attribute = geometry.getAttribute(name);
+                    // Position and normal come from the face in front; texture coordinates, bounds and colours from the opposite face.
+                    const source = name === "position" || name === "normal" ? vertex : match;
+                    for (let component = 0; component < attribute.itemSize; component++) {
+                        values[name].push(attribute.array[source * attribute.itemSize + component]);
+                    }
+                }
+                copies.set(vertex, next++);
+            }
+            for (let triangle = 0; triangle < index.length; triangle += 3) {
+                const corners = index.slice(triangle, triangle + 3);
+                if (corners.every(vertex => faceOf(vertex) === host)) extra.push(...corners.map(vertex => copies.get(vertex)!));
+            }
+        }
+        if (extra.length === 0) return;
+        for (const name of names) {
+            const attribute = geometry.getAttribute(name);
+            const array = new (attribute.array.constructor as Float32ArrayConstructor)(attribute.array.length + values[name].length);
+            array.set(attribute.array);
+            array.set(values[name], attribute.array.length);
+            geometry.setAttribute(name, new BufferAttribute(array, attribute.itemSize, attribute.normalized));
+        }
+        geometry.clearGroups();
+        geometry.setIndex(extra.concat(index));
+    }
+
     /** `original` is the same part before its coplanar faces were separated. */
     private createPart(name: string, part: EntityModelPart, original: EntityModelPart, parent: Object3D, textureSize: DoubleArray, material: Material, renderOrder: number, inward: boolean = true, faces?: CubeFace[]) {
         const anchor = this.createGroup(name);
@@ -321,9 +376,12 @@ export class EntityObject extends SceneObject {
             }
             // Vanilla draws most entity render types without backface culling, e.g. chicken legs are only painted on faces seen from inside.
             // Zero-thickness cubes keep one face per side, as their coplanar faces would z-fight.
-            if (inward && Math.min(width + growX * 2, height + growY * 2, depth + growZ * 2) > 0) {
+            const dimensions = [width + growX * 2, height + growY * 2, depth + growZ * 2];
+            if (inward && Math.min(...dimensions) > 0) {
                 const index = Array.from(geometry.getIndex()!.array);
                 geometry.setIndex(index.concat(index.slice().reverse()));
+            } else if (inward && dimensions.filter(value => value === 0).length === 1) {
+                EntityObject.showFlatFacesThrough(geometry, dimensions.indexOf(0));
             }
             // Three sorts transparent meshes by this center. Nested cubes with one center, such as the breeze's wind, must keep their order.
             geometry.computeBoundingSphere();

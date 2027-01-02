@@ -267,18 +267,69 @@ test.serial("entity disposal releases nested cube and wireframe geometry without
     t.is(object.children.length, 0);
 });
 
-test.serial("cubes show their faces from inside without culling while flat cubes keep one face per side", t => {
+test.serial("cubes show their faces from inside without culling", t => {
     const create = fixture(t);
     // A chicken leg is only painted on its back and bottom faces, which the viewer sees from inside the cube.
     const object = create(part({ children: {
-        leg: part({ cubes: [{ origin: [-1, 0, -3], size: [3, 5, 3], uv: [26, 0] }] }),
+        leg: part({ cubes: [{ origin: [-1, 0, -3], size: [3, 5, 3], uv: [26, 0] }] })
+    } }), [64, 32], { flip: false });
+    object.updateMatrixWorld(true);
+    const hits = new Raycaster(new Vector3(0, 1, -10), new Vector3(0, 0, 1))
+        .intersectObject(object.getMeshByName("leg")!).map(hit => Math.round(hit.point.z) + 0);
+    t.deepEqual(hits, [-3, 0]);
+});
+
+test.serial("flat cubes show the opposite face through their own from both sides, drawn first on the same triangles", t => {
+    const create = fixture(t);
+    // Allay and vex wings are painted on one face only; vanilla draws it without culling, so it shows from both sides.
+    const object = create(part({ children: {
         wing: part({ cubes: [{ origin: [10, 0, 0], size: [2, 7, 0], uv: [12, 7] }] })
     } }), [64, 32], { flip: false });
     object.updateMatrixWorld(true);
-    const hits = (name: string, x: number) => new Raycaster(new Vector3(x, 1, -10), new Vector3(0, 0, 1))
-        .intersectObject(object.getMeshByName(name)!).map(hit => Math.round(hit.point.z) + 0);
-    t.deepEqual(hits("leg", 0), [-3, 0]);
-    t.deepEqual(hits("wing", 10.5), [0]);
+    const mesh = object.getMeshByName("wing")!;
+    const geometry = mesh.geometry;
+    // Box UVs put the south face at u 14..16 and the north face at u 12..14 for this cube.
+    const textures = (from: number) => new Raycaster(new Vector3(10.5, 1, from), new Vector3(0, 0, -Math.sign(from)))
+        .intersectObject(mesh).map(hit => {
+            t.true(Math.abs(hit.point.z) < 1e-6);
+            return hit.uv!.x * 64 > 14 ? "south" : "north";
+        }).sort();
+
+    t.deepEqual(textures(10), ["north", "south"]);
+    t.deepEqual(textures(-10), ["north", "south"]);
+
+    // Each face's copy of the opposite texture comes first and repeats that face's own triangles, so the face wins the depth test.
+    const index = Array.from(geometry.getIndex()!.array);
+    const position = geometry.getAttribute("position"), uv = geometry.getAttribute("uv");
+    const copies = index.slice(0, 12), original = index.slice(12);
+    t.is(original.length, 36);
+    t.true(copies.every(vertex => vertex >= 24) && original.every(vertex => vertex < 24));
+    // The flat axis is Z: the south and north faces, vertices 16 to 23.
+    const own = original.filter(vertex => vertex >= 16);
+    copies.forEach((copy, corner) => {
+        const host = own[corner];
+        t.deepEqual([position.getX(copy), position.getY(copy), position.getZ(copy)], [position.getX(host), position.getY(host), position.getZ(host)]);
+    });
+    // The two textures meet at u = 14, so compare each triangle's middle.
+    const middle = (vertices: number[], triangle: number) => vertices.slice(triangle, triangle + 3).reduce((sum, vertex) => sum + uv.getX(vertex) * 64, 0) / 3;
+    for (let triangle = 0; triangle < copies.length; triangle += 3) {
+        t.not(middle(copies, triangle) > 14, middle(own, triangle) > 14);
+    }
+});
+
+test.serial("flat cubes in culling render modes keep one face per side", t => {
+    const create = fixture(t);
+    const object = create(part({ children: {
+        wing: part({ cubes: [{ origin: [10, 0, 0], size: [2, 7, 0], uv: [12, 7] }] })
+    } }), [64, 32], { flip: false }, {
+        main: { key: new BasicAssetKey("minecraft", "fixture"), render: "cutout_cull", layer: { texture: [64, 32], root: part({ children: {
+            wing: part({ cubes: [{ origin: [10, 0, 0], size: [2, 7, 0], uv: [12, 7] }] })
+        } }) } }
+    });
+    object.updateMatrixWorld(true);
+    const hits = new Raycaster(new Vector3(10.5, 1, -10), new Vector3(0, 0, 1))
+        .intersectObject(object.getMeshByName("wing")!).map(hit => Math.round(hit.point.z) + 0);
+    t.deepEqual(hits, [0]);
 });
 
 test.serial("entity layers keep independent textures, UVs and poses under one shared coordinate conversion", async t => {
