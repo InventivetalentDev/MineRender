@@ -295,7 +295,6 @@ export class EntityObject extends SceneObject {
         this.meshesCreated = true;
     }
 
-    /** `original` is the same part before its coplanar faces were separated. */
     /**
      * A flat cube, such as an allay or vex wing, is often painted on one of its two faces only. Vanilla draws both faces
      * without culling, so the painted one also shows from the other side. Each face gets a copy of the opposite face's
@@ -351,6 +350,7 @@ export class EntityObject extends SceneObject {
         geometry.setIndex(extra.concat(index));
     }
 
+    /** `original` is the same part before its coplanar faces were separated. */
     private createPart(name: string, part: EntityModelPart, original: EntityModelPart, parent: Object3D, textureSize: DoubleArray, material: Material, renderOrder: number, inward: boolean = true, faces?: CubeFace[]) {
         const anchor = this.createGroup(name);
         anchor.position.fromArray(part.pose.offset);
