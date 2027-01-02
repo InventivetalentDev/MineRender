@@ -387,4 +387,4 @@ Remaining:
 
 - Remove Node polyfills that are no longer needed for NBT from `apps/site`, `apps/web`, `apps/embed`, and `examples/vite`.
 - Extend existing regression coverage as remaining model and blockstate features land.
-- Keep the consumer API contract in AGENTS.md as the beta compatibility baseline.
+- Keep the consumer API contract in AGENTS.md as the compatibility baseline.
