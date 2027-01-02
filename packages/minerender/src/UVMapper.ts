@@ -43,7 +43,8 @@ function atlasKeyElement({ from, to, shade, rotation, faces }: ModelElement) {
     return {
         from, to, shade,
         rotation: rotation && {
-            origin: rotation.origin, axis: rotation.axis, angle: rotation.angle, rescale: rotation.rescale
+            origin: rotation.origin, axis: rotation.axis, angle: rotation.angle, rescale: rotation.rescale,
+            x: rotation.x, y: rotation.y, z: rotation.z
         } satisfies AtlasKeyFields<ElementRotation>,
         faces: CUBE_FACES.map(name => {
             const face = faces[name];
