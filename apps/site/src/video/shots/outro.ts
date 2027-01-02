@@ -13,7 +13,7 @@ export const outro: Shot = {
             surface: 0,
             heading: SITE,
             brand: 0,
-            subheading: "npm install minerender@beta",
+            subheading: "npm install minerender",
             title: range(t, 0.2, 1.0),
             titleSize: "compact",
             // The track mixed in by scripts/mix-music.mjs; Mojang asks for the "courtesy of" line.

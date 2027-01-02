@@ -97,7 +97,8 @@
     "doc:deploy:preview": "yarn doc && wrangler versions upload -c reference/wrangler.jsonc",
     "prepublishOnly": "yarn run build",
     "publish:alpha": "yarn build && yarn version prerelease --immediate && yarn npm publish --tag alpha",
-    "publish:beta": "yarn build && yarn version prerelease --immediate && yarn npm publish --tag beta"
+    "publish:beta": "yarn build && yarn version prerelease --immediate && yarn npm publish --tag beta",
+    "publish:stable": "yarn build && yarn version patch --immediate && yarn npm publish --tag latest"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -1,14 +1,14 @@
 # MineRender V2
 
 A TypeScript library for interactive Minecraft skins, models, blocks, entities, GUIs, and worlds.
-V2 is in beta. See the [roadmap](https://github.com/InventivetalentDev/MineRender/blob/main/ROADMAP.md) for feature parity and remaining work.
+See the [roadmap](https://github.com/InventivetalentDev/MineRender/blob/main/ROADMAP.md) for feature parity and remaining work.
 
 Live examples and usage docs: [minerender.org](https://minerender.org/). API reference: [docs.minerender.org](https://docs.minerender.org/).
 
-Install the beta package with its three.js peer:
+Install the package with its three.js peer:
 
 ```sh
-yarn add minerender@beta three@^0.186.1
+yarn add minerender three@^0.186.1
 ```
 
 In a browser application:

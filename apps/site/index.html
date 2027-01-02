@@ -21,7 +21,7 @@
         <a class="brand" href="#top">
             <img src="/logo.svg" alt="" width="28" height="28">
             <span>MineRender</span>
-            <span class="brand-version">v2 beta</span>
+            <span class="brand-version">v2</span>
         </a>
         <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links">
             <span></span><span></span><span></span>
@@ -53,8 +53,8 @@
                 models in a single call, and exports images, videos and 3D models.
             </p>
             <div class="install-line">
-                <code>npm install minerender@beta three</code>
-                <button class="copy-button" type="button" data-copy="npm install minerender@beta three">Copy</button>
+                <code>npm install minerender three</code>
+                <button class="copy-button" type="button" data-copy="npm install minerender three">Copy</button>
             </div>
             <div class="hero-actions">
                 <a class="button primary" href="#getting-started">Get started</a>
@@ -280,12 +280,12 @@
 
             <article id="getting-started" class="doc">
                 <h3>Install</h3>
-                <p>three.js is a peer dependency. V2 is published under the <code>beta</code> tag.</p>
-                <pre><code data-lang="sh">npm install minerender@beta three
+                <p>three.js is a peer dependency.</p>
+                <pre><code data-lang="sh">npm install minerender three
 # or
-yarn add minerender@beta three</code></pre>
+yarn add minerender three</code></pre>
                 <p>Without a build step, load the bundle. It includes three.js and exposes everything as <code>window.MineRender</code>.</p>
-                <pre><code data-lang="html">&lt;script src="https://unpkg.com/minerender@beta/dist/bundle.js"&gt;&lt;/script&gt;
+                <pre><code data-lang="html">&lt;script src="https://unpkg.com/minerender/dist/bundle.js"&gt;&lt;/script&gt;
 &lt;script&gt;
     const renderer = new MineRender.Renderer({ controls: { enabled: true } });
     renderer.appendTo(document.getElementById("render"));

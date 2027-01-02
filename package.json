@@ -37,6 +37,7 @@
     "video": "yarn build:lib && yarn workspace @minerender/site video",
     "publish:alpha": "yarn workspace minerender publish:alpha",
     "publish:beta": "yarn workspace minerender publish:beta",
+    "publish:stable": "yarn workspace minerender publish:stable",
     "build:web": "yarn build:lib && yarn workspace @minerender/web build:production",
     "deploy:web": "yarn build:lib && yarn workspace @minerender/web deploy",
     "preview:web": "yarn build:lib && yarn workspace @minerender/web preview:cf",

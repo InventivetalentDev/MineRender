@@ -54,7 +54,7 @@ renderer.start();`;
 export const ESM_RENDERER = esmRenderer();
 
 export const SCRIPT_RENDERER = `<div id="render" style="width: 400px; height: 400px"></div>
-<script src="https://unpkg.com/minerender@beta/dist/bundle.js"></script>
+<script src="https://unpkg.com/minerender/dist/bundle.js"></script>
 <script>
     const renderer = new MineRender.Renderer({
         camera: { position: [40, 30, 50], lookingAt: [0, 0, 0] },
