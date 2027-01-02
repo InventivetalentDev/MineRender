@@ -63,7 +63,13 @@ export function applyElementRotation(rotation: ElementRotation, geometry: Buffer
     if (rotation.axis === undefined || rotation.angle === undefined) {
         // Minecraft 1.21.11+ multi-axis rotation: first X, then Y, then Z. Three's "ZYX" order applies X first.
         const euler = new Euler(toRadians(rotation.x ?? 0), toRadians(rotation.y ?? 0), toRadians(rotation.z ?? 0), "ZYX");
-        geometry.applyMatrix4(new Matrix4().makeRotationFromEuler(euler));
+        const matrix = new Matrix4().makeRotationFromEuler(euler);
+        if (rotation.rescale) {
+            // As in vanilla, each of the element's own axes is scaled before the rotation, by the inverse of its largest rotated component.
+            const scale = [0, 1, 2].map(column => 1 / Math.max(...new Vector3().setFromMatrixColumn(matrix, column).toArray().map(Math.abs)));
+            matrix.scale(new Vector3(...scale));
+        }
+        geometry.applyMatrix4(matrix);
         geometry.translate(origin.x, origin.y, origin.z);
         return;
     }

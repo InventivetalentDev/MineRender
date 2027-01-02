@@ -80,6 +80,32 @@ test("multi-axis element rotations keep their origin and default missing angles 
     t.true(rotatedPoint({ origin: [4, 2, 6] }, new Vector3(1, 2, 3)).distanceTo(new Vector3(1, 2, 3)) < 1e-6);
 });
 
+test("rescaled multi-axis element rotations scale each element axis before rotating", t => {
+    const rotation: ElementRotation = JSON.parse('{"origin":[8,8,8],"x":30,"y":0,"z":45,"rescale":true}');
+    // Each axis keeps its unrotated length along the grid axis it ends up closest to.
+    const axes: [Vector3, Vector3][] = [
+        [new Vector3(1, 0, 0), new Vector3(1, 1, 0)],
+        [new Vector3(0, 1, 0), new Vector3(-1, 1, Math.SQRT2 / Math.sqrt(3))],
+        [new Vector3(0, 0, 1), new Vector3(Math.SQRT2 / Math.sqrt(12), -Math.SQRT2 / Math.sqrt(12), 1)]
+    ];
+
+    for (const [axis, expected] of axes) {
+        const actual = rotatedPoint(rotation, axis.clone().addScalar(8)).subScalar(8);
+        t.true(actual.distanceTo(expected) < 1e-5, `${axis.toArray()}: ${actual.toArray()}`);
+    }
+});
+
+test("rescaled multi-axis element rotations match single-axis rotations for one non-zero field", t => {
+    const point = new Vector3(11, 10, 9);
+    for (const axis of [Axis.X, Axis.Y, Axis.Z]) {
+        for (const angle of [-37.5, 22.5, 60]) {
+            const multi = rotatedPoint({ origin: [8, 8, 8], [axis]: angle, rescale: true }, point);
+            const single = rotatedPoint({ origin: [8, 8, 8], axis, angle, rescale: true }, point);
+            t.true(multi.distanceTo(single) < 1e-5, `${axis} ${angle}`);
+        }
+    }
+});
+
 test("axis and angle take precedence over multi-axis fields", t => {
     const rotation: ElementRotation = JSON.parse('{"origin":[8,8,8],"axis":"x","angle":45,"y":90,"z":30}');
 
